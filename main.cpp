@@ -33,8 +33,7 @@ struct AnimationStep
     sf::Color color; // The color this cell should become at this step
 };
 
-int main()
-{
+int main() {
     const unsigned windowWidth = static_cast<unsigned>(GRID_SIZE * CELL_SIZE + PANEL_WIDTH_ADDITION);
     const unsigned windowHeight = static_cast<unsigned>(GRID_SIZE * CELL_SIZE + 2 * MARGIN);
 
@@ -84,28 +83,40 @@ int main()
     aText.setFillColor(sf::Color::White);
     aText.setCharacterSize(20);
 
+    sf::Text clearText(font);
+    clearText.setString("Clear");
+    clearText.setFillColor(sf::Color::White);
+    clearText.setCharacterSize(20);
+
     // Compute button sizes based on text bounds (using SFML 3.0 sf::Rect<T> access)
     auto diBounds = dijkstraText.getLocalBounds();
     auto aBounds = aText.getLocalBounds();
-    float buttonWidth = std::max(diBounds.size.x, aBounds.size.x) + BUTTON_PADDING;
+    auto clBounds = clearText.getLocalBounds();
+    float buttonWidth = std::max(diBounds.size.x, clBounds.size.x) + BUTTON_PADDING;
     float diButtonHeight = diBounds.size.y + BUTTON_PADDING;
     float aButtonHeight = aBounds.size.y + BUTTON_PADDING;
+    float clearButtonHeight = clBounds.size.y + BUTTON_PADDING;
 
     // Create button shapes
     sf::RectangleShape diButton(sf::Vector2f(buttonWidth, diButtonHeight));
     diButton.setFillColor(sf::Color::Green);
     sf::RectangleShape aButton(sf::Vector2f(buttonWidth, aButtonHeight));
     aButton.setFillColor(sf::Color(255, 0, 255)); // magenta
+    sf::RectangleShape clButton(sf::Vector2f(buttonWidth, clearButtonHeight));
+    clButton.setFillColor(sf::Color::Red);
 
     // Position panel and buttons
     float panelX = static_cast<float>(GRID_SIZE * CELL_SIZE + MARGIN);
     float panelY = static_cast<float>(MARGIN);
+    float clButtonY = panelY + diButtonHeight + PANEL_SPACING + aButtonHeight + PANEL_SPACING;
     diButton.setPosition(sf::Vector2f(panelX, panelY));
     aButton.setPosition(sf::Vector2f(panelX, panelY + diButtonHeight + PANEL_SPACING));
+    clButton.setPosition(sf::Vector2f(panelX, clButtonY));
 
     // Position text inside buttons
     dijkstraText.setPosition(sf::Vector2f(panelX + TEXT_OFFSET_X, panelY + TEXT_OFFSET_Y));
     aText.setPosition(sf::Vector2f(panelX + TEXT_OFFSET_X, panelY + diButtonHeight + PANEL_SPACING + TEXT_OFFSET_Y));
+    clearText.setPosition(sf::Vector2f(panelX + TEXT_OFFSET_X, clButtonY + TEXT_OFFSET_Y));
 
     // Function to reset grid colors for animation
     auto resetGridColors = [&]()
@@ -385,6 +396,27 @@ int main()
                         currentAstarAnimFrame = 0; // Start animation
                         animationClock.restart();
                     }
+                    // Clear button area click
+                    else if (mx >= panelX && mx < panelX + buttonWidth &&
+                             my >= clButtonY && my < clButtonY + clearButtonHeight)
+                    {
+                        // Stop animations and clear paths/messages
+                        currentDijkstraAnimFrame = -1;
+                        currentAstarAnimFrame = -1;
+                        dijkstraAnimationSteps.clear();
+                        astarAnimationSteps.clear();
+                        currentMessage = "";
+
+                        for (int r = 0; r < GRID_SIZE; ++r)
+                        {
+                            for (int c = 0; c < GRID_SIZE; ++c)
+                            {
+                                wall[r][c] = false;
+                            }
+                        }
+
+                        resetGridColors(); // Reset visual grid
+                    }
                 }
             }
         }
@@ -463,8 +495,10 @@ int main()
         // Draw panel buttons and text
         window.draw(diButton);
         window.draw(aButton);
+        window.draw(clButton);
         window.draw(dijkstraText);
         window.draw(aText);
+        window.draw(clearText);
 
         // Draw message if any
         if (!currentMessage.empty())
