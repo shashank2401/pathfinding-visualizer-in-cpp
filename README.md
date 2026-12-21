@@ -1,6 +1,6 @@
 # Pathfinding Lab
 
-An interactive, browser-based pathfinding visualization, comparison, and benchmarking platform powered by a **C++20 algorithm engine compiled to WebAssembly**. Everything runs locally in your browser with no backend, accounts, external database, or tracking.
+An interactive, browser-based pathfinding visualization, comparison, and benchmarking platform powered by a **C++20 algorithm engine compiled to WebAssembly**. Everything runs locally in your browser with no backend, accounts, external database, or cookies (the hosted demo uses privacy-friendly, cookieless [GoatCounter](https://www.goatcounter.com/) pageview counts).
 
 **Live Demo:** https://shashank2401.github.io/pathfinding-visualizer-in-cpp/
 
