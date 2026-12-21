@@ -40,8 +40,29 @@ struct SearchConfig {
   Index maxEvents = 1000000, maxExpansions = 2000000;
   bool recordEvents = true;
 };
+enum OptimalityReason {
+  Guaranteed,
+  AlgorithmNonOptimal,
+  WeightedHeuristicInflation,
+  NonUniform,
+  InadmissibleHeuristic,
+  BudgetExceeded,
+  IncompatibleConfiguration
+};
+struct OptimalityCheck {
+  bool guaranteedOptimal;
+  OptimalityReason reason;
+};
+OptimalityCheck evaluateOptimality(const Grid &, const SearchConfig &);
+struct Timing {
+  double median, iqr;
+};
+Timing benchmark(const Grid &, SearchConfig);
+bool generate(Grid &, const SearchConfig &, int kind, uint64_t seed,
+              int density, int braid, bool ridges, bool solvable);
 struct Result {
   Status status = Ok;
+  OptimalityCheck optimality{false, IncompatibleConfiguration};
   double cost = 0;
   Index expanded = 0, discovered = 0, peak = 0;
   bool truncated = false;

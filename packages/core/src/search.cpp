@@ -1,7 +1,9 @@
 #include "pf/search.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <queue>
+#include <tuple>
 namespace pf {
 Status validate(const Grid &g, const SearchConfig &c) {
   if (g.width < 5 || g.width > 256 || g.height < 5 || g.height > 256 ||
@@ -12,8 +14,11 @@ Status validate(const Grid &g, const SearchConfig &c) {
     return StartBlocked;
   if (!g.cells[g.goal])
     return GoalBlocked;
-  if (c.algorithm != Dijkstra || (c.movement != 4 && c.movement != 8) ||
-      c.corner < 0 || c.corner > Always ||
+  if (c.algorithm < BFS || c.algorithm > Weighted || c.heuristic < Octile ||
+      c.heuristic > Zero || c.tie < None || c.tie > CrossProduct ||
+      !(c.weight >= 1 && c.weight <= 5) ||
+      (c.movement != 4 && c.movement != 8) || c.corner < 0 ||
+      c.corner > Always ||
       !(c.alpha > 0 && c.alpha <= 1e20 && c.beta > 0 && c.beta <= 1e20))
     return IncompatibleConfig;
   return Ok;
@@ -36,51 +41,143 @@ void neighbors(const Grid &g, const SearchConfig &c, Index u, F visit) {
     visit(v, (i >= 4 ? c.beta : c.alpha) * g.cells[v]);
   }
 }
-Result search(const Grid &g, const SearchConfig &c) {
+OptimalityCheck evaluateOptimality(const Grid &g, const SearchConfig &c) {
+  if (validate(g, c) != Ok)
+    return {false, IncompatibleConfiguration};
+  if (c.algorithm == DFS || c.algorithm == Greedy)
+    return {false, AlgorithmNonOptimal};
+  if (c.algorithm == BFS) {
+    if ((c.movement == 8 && c.alpha != c.beta) ||
+        std::any_of(g.cells.begin(), g.cells.end(),
+                    [&](int v) { return v && v != g.cells[g.start]; }))
+      return {false, NonUniform};
+  }
+  if (c.algorithm == AStar || c.algorithm == Weighted) {
+    if (c.movement == 8) {
+      if ((c.heuristic == Manhattan && c.beta < 2 * c.alpha) ||
+          (c.heuristic == Euclidean &&
+           c.beta < std::numbers::sqrt2 * c.alpha) ||
+          (c.heuristic == Octile && c.beta < c.alpha))
+        return {false, InadmissibleHeuristic};
+    }
+    if (c.algorithm == Weighted && c.weight > 1)
+      return {false, WeightedHeuristicInflation};
+  }
+  return {true, Guaranteed};
+}
+
+template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
   Result r;
   r.status = validate(g, c);
   if (r.status != Ok)
     return r;
+  r.optimality = evaluateOptimality(g, c);
   auto n = g.cells.size();
+  int w = g.width, tx = g.goal % w, ty = g.goal / w, sx = g.start % w,
+      sy = g.start / w;
+  int minimum = 255;
+  for (int v : g.cells)
+    if (v)
+      minimum = std::min(minimum, v);
+  auto heuristic = [&](Index id) -> double {
+    if (c.algorithm <= Dijkstra)
+      return 0;
+    int dx = std::abs(int(id) % w - tx), dy = std::abs(int(id) / w - ty);
+    auto [lo, hi] = std::minmax(dx, dy);
+    switch (c.heuristic) {
+    case Octile:
+      return minimum *
+             (c.alpha * (hi - lo) + std::min(c.beta, 2 * c.alpha) * lo);
+    case Manhattan:
+      return minimum * c.alpha * (hi + lo);
+    case Chebyshev:
+      return minimum * std::min(c.alpha, c.beta) * hi;
+    case Euclidean:
+      return minimum * c.alpha * std::sqrt(dx * dx + dy * dy);
+    default:
+      return 0;
+    }
+  };
   std::vector<double> dist(n, INFINITY);
   std::vector<Index> parent(n, none);
-  using Entry = std::pair<double, Index>;
+  std::vector<uint8_t> closed(n);
+  // Lexicographic ordering. Secondary keys never affect distinct priorities.
+  using Entry = std::tuple<double, double, Index, double>;
   std::priority_queue<Entry, std::vector<Entry>, std::greater<>> heap;
+  std::vector<Index> linear;
+  size_t head = 0;
   auto emit = [&](Index v, EventType type) {
-    if (!c.recordEvents)
-      return;
-    if (r.events.size() >= c.maxEvents) {
-      r.truncated = true;
-      return;
+    if constexpr (Record) {
+      if (r.events.size() >= std::min(c.maxEvents, 1000000u)) {
+        r.truncated = true;
+        return;
+      }
+      int dir = 0;
+      if (parent[v] != none)
+        dir = 5 + (int(parent[v]) % w - int(v) % w) +
+              3 * (int(parent[v]) / w - int(v) / w);
+      r.events.push_back(
+          {v, type, uint8_t(dir << 1), 0, float(dist[v]), float(heuristic(v))});
     }
-    r.events.push_back({v, type, 0, 0, float(dist[v]), 0});
   };
   Index open = 0;
   auto push = [&](Index v, Index p, double d) {
     bool fresh = std::isinf(dist[v]);
-    if (fresh) {
+    if (fresh)
       ++r.discovered;
+    if (fresh || closed[v])
       r.peak = std::max(r.peak, ++open);
-    }
+    closed[v] = 0;
     parent[v] = p;
     dist[v] = d;
-    heap.emplace(d, v);
+    if (c.algorithm <= DFS)
+      linear.push_back(v);
+    else {
+      double h = heuristic(v),
+             f = c.algorithm == Greedy
+                     ? h
+                     : d + (c.algorithm == Weighted ? c.weight : 1) * h;
+      double tie = 0;
+      if (c.algorithm == AStar || c.algorithm == Weighted) {
+        if (c.tie == HigherG)
+          tie = -d;
+        if (c.tie == CrossProduct)
+          tie = std::abs((int(v) % w - tx) * (sy - ty) -
+                         (int(v) / w - ty) * (sx - tx));
+      }
+      heap.emplace(f, tie, v, d);
+    }
     emit(v, fresh ? Discover : Relax);
   };
   push(g.start, none, 0);
-  while (!heap.empty()) {
-    auto [d, u] = heap.top();
-    heap.pop();
-    if (d != dist[u])
-      continue;
+  while (open) {
+    Index u;
+    if (c.algorithm == BFS)
+      u = linear[head++];
+    else if (c.algorithm == DFS) {
+      u = linear.back();
+      linear.pop_back();
+    } else {
+      auto [priority, tie, v, d] = heap.top();
+      heap.pop();
+      if (closed[v] || d != dist[v])
+        continue;
+      u = v;
+    }
+    if (r.expanded >= c.maxExpansions) {
+      r.status = ExpansionLimitExceeded;
+      r.optimality = {false, BudgetExceeded};
+      break;
+    }
     --open;
+    closed[u] = 1;
     ++r.expanded;
     emit(u, Expand);
     if (u == g.goal) {
-      r.cost = d;
       for (Index v = u;; v = parent[v]) {
         if (v == none || r.path.size() >= n) {
           r.status = InternalError;
+          r.optimality = {false, IncompatibleConfiguration};
           r.path.clear();
           return r;
         }
@@ -89,15 +186,46 @@ Result search(const Grid &g, const SearchConfig &c) {
           break;
       }
       std::reverse(r.path.begin(), r.path.end());
-      for (auto v : r.path)
+      // Recompute on the final chain in case an inadmissible search reopened an
+      // ancestor.
+      Index prev = g.start;
+      for (auto v : r.path) {
+        if (v != prev)
+          r.cost +=
+              (prev % w != v % w && prev / w != v / w ? c.beta : c.alpha) *
+              g.cells[v];
+        prev = v;
         emit(v, PathNode);
+      }
       break;
     }
     neighbors(g, c, u, [&](Index v, double cost) {
-      if (d + cost < dist[v])
-        push(v, u, d + cost);
+      if (closed[v] && c.algorithm != AStar)
+        return;
+      if ((c.algorithm <= DFS || c.algorithm == Greedy) && !std::isinf(dist[v]))
+        return;
+      if (dist[u] + cost < dist[v])
+        push(v, u, dist[u] + cost);
     });
   }
   return r;
+}
+Result search(const Grid &g, const SearchConfig &c) {
+  return c.recordEvents ? solve<true>(g, c) : solve<false>(g, c);
+}
+Timing benchmark(const Grid &g, SearchConfig c) {
+  c.recordEvents = false;
+  search(g, c);
+  double samples[7];
+  using Clock = std::chrono::steady_clock;
+  for (auto &t : samples) {
+    auto start = Clock::now();
+    auto result = search(g, c);
+    t = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    if (result.status != Ok)
+      return {};
+  }
+  std::sort(samples, samples + 7);
+  return {samples[3], samples[5] - samples[1]};
 }
 } // namespace pf

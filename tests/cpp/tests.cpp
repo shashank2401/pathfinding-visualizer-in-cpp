@@ -16,3 +16,143 @@ TEST_CASE("geometric Dijkstra vs independent Bellman-Ford") {
     REQUIRE(r.path.back() == 99);
   }
 }
+#include <cstring>
+#include <random>
+TEST_CASE("differential verification on 300 small and 700 medium grids") {
+  std::mt19937 rng(2401);
+  for (int i = 0; i < 1000; i++) {
+    int w = i < 300 ? 5 + rng() % 11 : 16 + rng() % 49;
+    int h = i < 300 ? 5 + rng() % 11 : 16 + rng() % 49;
+    Grid g{w, h, Index(rng() % (w * h)), Index(rng() % (w * h)),
+           std::vector<uint8_t>(w * h, 1)};
+    SearchConfig c;
+    c.corner = rng() % 3;
+    c.movement = rng() % 2 ? 4 : 8;
+    double costs[] = {1, std::sqrt(2.), 2, .45, 1.4, 3};
+    c.alpha = i % 7 ? 1 : 1.3;
+    c.beta = costs[rng() % 6];
+    if (i % 3 == 0)
+      REQUIRE(generate(g, c, i % 4, rng(), 25, 10, true, false));
+    else
+      for (auto &v : g.cells)
+        v = rng() % 5 ? i % 2 ? 1 : 1 + rng() % 20 : 0;
+    g.cells[g.start] = g.cells[g.goal] = 1;
+    Oracle o{g.cells.data(), w,        h,       int(g.start), int(g.goal),
+             c.movement,     c.corner, c.alpha, c.beta};
+    auto best = o.oracleDijkstra();
+    auto hops = o.oracleUnweightedBfs();
+    if (i < 300) {
+      auto bf = o.oracleBellmanFord();
+      REQUIRE((bf == best || std::abs(bf - best) < 1e-9));
+    }
+    CAPTURE(i, w, h, best);
+    for (int a : {Dijkstra, BFS, DFS, AStar, Greedy, Weighted}) {
+      c.algorithm = a;
+      c.heuristic = rng() % 5;
+      c.weight = a == Weighted ? 2.5 : 1;
+      for (int tie = 0; tie < (a == AStar ? 3 : 1); tie++) {
+        c.tie = tie;
+        auto r = search(g, c);
+        REQUIRE(r.status == Ok);
+        REQUIRE(r.path.empty() == std::isinf(best));
+        REQUIRE(std::all_of(r.events.begin(), r.events.end(), [&](auto e) {
+          return e.cell < g.cells.size() && e.type <= PathNode &&
+                 std::isfinite(e.g) && std::isfinite(e.h);
+        }));
+        if (a == BFS)
+          REQUIRE(int(r.path.size()) - 1 == hops);
+        if (!r.path.empty()) {
+          REQUIRE(o.validatePathIndependent(r.path, r.cost));
+          REQUIRE(r.cost >= best - 1e-9);
+          if (a == Dijkstra || r.optimality.guaranteedOptimal)
+            REQUIRE(std::abs(best - r.cost) <= 1e-9);
+          if (r.optimality.reason == WeightedHeuristicInflation)
+            REQUIRE(r.cost <= c.weight * best + 1e-9);
+        }
+        auto copy = c;
+        copy.recordEvents = false;
+        auto b = search(g, copy);
+        REQUIRE((b.events.empty() && b.path == r.path && b.cost == r.cost &&
+                 b.expanded == r.expanded && b.discovered == r.discovered &&
+                 b.peak == r.peak));
+        if (i < 50) {
+          auto again = search(g, c);
+          REQUIRE(again.events.size() == r.events.size());
+          REQUIRE(std::memcmp(again.events.data(), r.events.data(),
+                              r.events.size() * 16) == 0);
+        }
+      }
+    }
+  }
+}
+TEST_CASE("optimality truth table") {
+  for (int a = 0; a <= Weighted; a++)
+    for (int h = 0; h <= Zero; h++)
+      for (int d : {4, 8})
+        for (double alpha : {1., 2.})
+          for (double ratio : {0.5, 1., 1.4, std::numbers::sqrt2, 2., 3.})
+            for (double weight : {1., 1.1, 5.})
+              for (int terrain : {1, 2}) {
+                Grid g{5, 5, 0, 24, std::vector<uint8_t>(25, 1)};
+                g.cells[4] = terrain;
+                SearchConfig c{a,     h, d, Never, None, alpha, alpha * ratio,
+                               weight};
+                double threshold[] = {1, std::numbers::sqrt2, 2, 0, 0};
+                bool admissible = d == 4 || ratio >= threshold[h];
+                bool yes =
+                    a == Dijkstra ||
+                    (a == BFS && terrain == 1 && (d == 4 || ratio == 1)) ||
+                    ((a == AStar || (a == Weighted && weight == 1)) &&
+                     admissible);
+                auto check = evaluateOptimality(g, c);
+                REQUIRE(check.guaranteedOptimal == yes);
+                REQUIRE((check.reason == Guaranteed) == yes);
+              }
+}
+TEST_CASE("boundaries, pins, walls, and budgets") {
+  Grid g{5, 5, 0, 0, std::vector<uint8_t>(25, 1)};
+  SearchConfig c;
+  REQUIRE(search(g, c).path == std::vector<Index>{0});
+  g.goal = 25;
+  REQUIRE(search(g, c).status == InvalidGrid);
+  g.goal = 24;
+  g.cells[0] = 0;
+  REQUIRE(search(g, c).status == StartBlocked);
+  g.cells[0] = 1;
+  g.cells[24] = 0;
+  REQUIRE(search(g, c).status == GoalBlocked);
+  g.cells[24] = 1;
+  g.cells[1] = g.cells[5] = 0;
+  for (int a : {BFS, AStar, Dijkstra}) {
+    c.algorithm = a;
+    for (int p = 0; p <= 2; p++) {
+      c.corner = p;
+      REQUIRE(search(g, c).path.empty() == (p < 2));
+    }
+  }
+  c.maxEvents = 1;
+  auto r = search(g, c);
+  REQUIRE((r.truncated && r.events.size() == 1 && !r.path.empty()));
+  c.maxExpansions = 1;
+  REQUIRE(search(g, c).optimality.reason == BudgetExceeded);
+}
+TEST_CASE("large traversal and secondary ties") {
+  Grid g{256, 256, 0, 65535, std::vector<uint8_t>(65536, 1)};
+  SearchConfig c;
+  c.algorithm = DFS;
+  c.movement = 4;
+  REQUIRE(!search(g, c).path.empty());
+  for (int y = 1; y < 255; y += 2)
+    for (int x = 0; x < 256; x++)
+      g.cells[y * 256 + x] = x == (y % 4 == 1 ? 255 : 0);
+  REQUIRE(search(g, c).path.size() > 32000);
+  g = {50, 50, 0, 2499, std::vector<uint8_t>(2500, 1)};
+  c.algorithm = AStar;
+  c.heuristic = Manhattan;
+  c.tie = None;
+  auto flat = search(g, c);
+  c.tie = HigherG;
+  auto guided = search(g, c);
+  REQUIRE(guided.cost == flat.cost);
+  REQUIRE(guided.expanded * 10 < flat.expanded);
+}

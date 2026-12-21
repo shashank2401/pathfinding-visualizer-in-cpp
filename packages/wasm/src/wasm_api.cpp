@@ -38,6 +38,26 @@ EMSCRIPTEN_KEEPALIVE double *pf_run_search(Context *p) {
   a[7] = uintptr_t(r.path.data());
   a[8] = r.events.size();
   a[9] = uintptr_t(r.events.data());
+  a[10] = r.optimality.reason;
   return a;
+}
+
+EMSCRIPTEN_KEEPALIVE int pf_optimality(Context *p) {
+  return evaluateOptimality(p->grid, p->cfg).reason;
+}
+EMSCRIPTEN_KEEPALIVE double *pf_run_benchmark(Context *p) {
+  auto t = benchmark(p->grid, p->cfg);
+  p->report[0] = t.median;
+  p->report[1] = t.iqr;
+  return p->report;
+}
+EMSCRIPTEN_KEEPALIVE uint8_t *pf_generate_map(Context *p, int kind,
+                                              uint32_t low, uint32_t high,
+                                              int density, int braid, int ridge,
+                                              int solvable) {
+  if (!generate(p->grid, p->cfg, kind, (uint64_t(high) << 32) | low, density,
+                braid, ridge, solvable))
+    return nullptr;
+  return p->grid.cells.data();
 }
 }
