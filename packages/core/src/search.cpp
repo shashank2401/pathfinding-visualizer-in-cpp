@@ -14,6 +14,14 @@ Status validate(const Grid &g, const SearchConfig &c) {
     return StartBlocked;
   if (!g.cells[g.goal])
     return GoalBlocked;
+  if (g.stops.size() > 8 ||
+      (g.nearest && !g.stops.empty() && c.algorithm >= BiBFS))
+    return IncompatibleConfig;
+  for (auto i = g.stops.begin(); i != g.stops.end(); ++i) {
+    if (*i >= g.cells.size() || !g.cells[*i] || *i == g.goal || *i == g.start ||
+        std::find(g.stops.begin(), i, *i) != i)
+      return InvalidGrid;
+  }
   if (c.algorithm < BFS || c.algorithm > BiDijkstra || c.heuristic < Octile ||
       c.heuristic > Zero || c.tie < None || c.tie > CrossProduct ||
       !(c.weight >= 1 && c.weight <= 5) ||
@@ -91,7 +99,8 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
   for (int v : g.cells)
     if (v)
       minimum = std::min(minimum, v);
-  auto heuristic = [&](Index id) -> double {
+  auto distance = [&](Index id, Index target) -> double {
+    int tx = target % w, ty = target / w;
     if (c.algorithm <= Dijkstra)
       return 0;
     int dx = std::abs(int(id) % w - tx), dy = std::abs(int(id) / w - ty);
@@ -109,6 +118,12 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
     default:
       return 0;
     }
+  };
+  auto heuristic = [&](Index id) {
+    auto value = distance(id, g.goal);
+    for (auto target : g.stops)
+      value = std::min(value, distance(id, target));
+    return value;
   };
   if constexpr (Record) {
     if (c.algorithm >= AStar && c.algorithm <= Weighted) {
@@ -192,7 +207,8 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
     closed[u] = 1;
     ++r.expanded;
     emit(u, Expand);
-    if (u == g.goal) {
+    if (u == g.goal ||
+        std::find(g.stops.begin(), g.stops.end(), u) != g.stops.end()) {
       for (Index v = u;; v = parent[v]) {
         if (v == none || r.path.size() >= n) {
           r.status = InternalError;
@@ -356,7 +372,58 @@ Result bidirectional(const Grid &g, const SearchConfig &c) {
   }
   return r;
 }
+// Each leg is solved by the same engine. Share budgets across all legs and
+// delay route events until the entire chain succeeds.
+static Result ordered(const Grid &g, SearchConfig c) {
+  Result total;
+  total.status = validate(g, c);
+  if (total.status != Ok)
+    return total;
+  total.optimality = evaluateOptimality(g, c);
+  Grid leg = g;
+  leg.stops.clear();
+  std::vector<SearchEvent> finalPath;
+  for (size_t k = 0; k <= g.stops.size(); ++k) {
+    leg.goal = k < g.stops.size() ? g.stops[k] : g.goal;
+    auto r = search(leg, c);
+    total.expanded += r.expanded;
+    total.discovered += r.discovered;
+    total.peak = std::max(total.peak, r.peak);
+    total.truncated |= r.truncated;
+    total.status = r.status;
+    c.maxExpansions -= r.expanded;
+    c.maxEvents -= r.events.size();
+    size_t inPath = 0;
+    for (auto e : r.events) {
+      if (e.type != PathNode) {
+        total.events.push_back(e);
+        continue;
+      }
+      if (inPath++ == 0 && k)
+        continue;
+      e.g += float(total.cost);
+      finalPath.push_back(e);
+    }
+    if (r.status != Ok || r.path.empty()) {
+      if (r.status != Ok)
+        total.optimality = r.optimality;
+      total.path.clear();
+      total.cost = 0;
+      total.legs.clear();
+      return total;
+    }
+    total.legs.push_back(r.cost);
+    total.cost += r.cost;
+    total.path.insert(total.path.end(), r.path.begin() + (k ? 1 : 0),
+                      r.path.end());
+    leg.start = leg.goal;
+  }
+  total.events.insert(total.events.end(), finalPath.begin(), finalPath.end());
+  return total;
+}
 Result search(const Grid &g, const SearchConfig &c) {
+  if (!g.nearest && !g.stops.empty())
+    return ordered(g, c);
   if (c.algorithm == BiBFS || c.algorithm == BiDijkstra)
     return c.recordEvents ? bidirectional<true>(g, c)
                           : bidirectional<false>(g, c);

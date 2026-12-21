@@ -29,6 +29,14 @@ export function resize(g: Grid, w: number, h: number) {
     next.goal = next.start === w * h - 1 ? 0 : w * h - 1;
   next.cells[next.start] ||= 1;
   next.cells[next.goal] ||= 1;
+  const stops = g.stops
+    ?.filter((i) => i % g.width < w && Math.floor(i / g.width) < h)
+    .map(move)
+    .filter((i) => i !== next.start && i !== next.goal);
+  if (stops?.length) {
+    next.stops = stops;
+    next.nearest = !!g.nearest;
+  }
   return next;
 }
 export function stroke(
@@ -41,7 +49,11 @@ export function stroke(
 ) {
   if (tool === "Start" || tool === "Goal") {
     const key = tool === "Start" ? "start" : "goal";
-    if (g.cells[to] && to !== g[tool === "Start" ? "goal" : "start"])
+    if (
+      g.cells[to] &&
+      !g.stops?.includes(to) &&
+      to !== g[tool === "Start" ? "goal" : "start"]
+    )
       g[key] = to;
     return;
   }
@@ -64,6 +76,7 @@ export function stroke(
           b >= 0 &&
           b < g.height &&
           i !== g.start &&
+          !g.stops?.includes(i) &&
           i !== g.goal
         )
           g.cells[i] = tool === "Wall" ? 0 : tool === "Erase" ? 1 : weight;

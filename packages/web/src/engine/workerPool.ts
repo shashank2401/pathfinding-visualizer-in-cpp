@@ -66,7 +66,7 @@ function spawn(pane: number) {
     const g = read().grid;
     if (data.cells) {
       update({ busy: false });
-      commit({ ...g, cells: data.cells });
+      commit({ ...g, cells: data.cells, stops: [], nearest: false });
       return;
     }
     const r: Run = data.result;
@@ -104,7 +104,12 @@ function spawn(pane: number) {
     });
     player.load(
       results.map(
-        (result) => new KeyframeCache(result, g.cells.length, g.goal),
+        (result) =>
+          new KeyframeCache(
+            result,
+            g.cells.length,
+            result.path.at(-1) ?? g.goal,
+          ),
       ),
     );
     player.play();
@@ -115,7 +120,17 @@ function dispatch(pane: number, action: string, config: Config) {
   const cells = grid.cells.slice();
   if (!pool[pane]) spawn(pane);
   pool[pane]!.postMessage(
-    { id, action, config, grid: { ...grid, cells }, generator: gen },
+    {
+      id,
+      action,
+      config,
+      grid: {
+        ...grid,
+        cells,
+        ...(action === "generate" ? { stops: [], nearest: false } : {}),
+      },
+      generator: gen,
+    },
     [cells.buffer],
   );
 }
@@ -139,6 +154,17 @@ export function reset() {
   player.load([]);
 }
 export function run(action = "search") {
+  if (
+    action === "search" &&
+    read().grid.nearest &&
+    configurations().some((c) => c[0] >= 6)
+  ) {
+    update({
+      error:
+        "Nearest-goal search requires a single-front algorithm in every pane. Choose A* or Dijkstra.",
+    });
+    return;
+  }
   reset();
   if (!read().ready) return;
   update({ busy: true, hint: false, error: "" });

@@ -250,3 +250,40 @@ TEST_CASE("teaching line IDs and heatmap agree with the search trace") {
       REQUIRE(e.h == r.estimates[e.cell]);
   }
 }
+TEST_CASE("ordered legs and nearest goal use independent weighted distances") {
+  std::mt19937 rng(187);
+  for (int i = 0; i < 1000; ++i) {
+    Grid g{11, 11, 0, 120, std::vector<uint8_t>(121, 1)};
+    for (auto &v : g.cells)
+      v = rng() % 6 ? 1 + rng() % 12 : 0;
+    g.stops = {25, 104};
+    g.cells[0] = g.cells[25] = g.cells[104] = g.cells[120] = 1;
+    SearchConfig c;
+    c.algorithm = i % 2 ? AStar : Dijkstra;
+    c.movement = i % 3 ? 8 : 4;
+    c.corner = i % 3;
+    auto distance = [&](int s, int t) {
+      Oracle o{g.cells.data(), 11,       11,      s,     t,
+               c.movement,     c.corner, c.alpha, c.beta};
+      return o.oracleDijkstra();
+    };
+    auto best = distance(0, 25) + distance(25, 104) + distance(104, 120);
+    auto r = search(g, c);
+    REQUIRE(r.status == Ok);
+    REQUIRE(r.path.empty() == std::isinf(best));
+    if (!r.path.empty()) {
+      REQUIRE(r.legs.size() == 3);
+      REQUIRE(std::abs(r.cost - best) < 1e-9);
+      REQUIRE(std::abs(r.legs[1] - distance(25, 104)) < 1e-9);
+    }
+    g.nearest = true;
+    best = std::min({distance(0, 25), distance(0, 104), distance(0, 120)});
+    r = search(g, c);
+    REQUIRE(r.status == Ok);
+    REQUIRE(r.path.empty() == std::isinf(best));
+    if (!r.path.empty())
+      REQUIRE(std::abs(r.cost - best) < 1e-9);
+    c.algorithm = BiDijkstra;
+    REQUIRE(search(g, c).status == IncompatibleConfig);
+  }
+}

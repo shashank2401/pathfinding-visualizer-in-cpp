@@ -47,6 +47,7 @@ test("200k-event random scrubs match sequential replay", () => {
       discovered: 0,
       peak: 0,
       status: 0,
+      legs: [],
       reason: 0,
       cost: 0,
       truncated: false,

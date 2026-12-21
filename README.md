@@ -20,6 +20,8 @@ Bidirectional BFS expands whole layers and minimizes hops. Bidirectional Dijkstr
 
 In Explore, expand **Pseudocode & overlays**. Step through a recorded search to follow the active operation. Turn on cost labels and zoom to 36 pixels per cell to see g, h, f and parent directions. For informed searches the heatmap shows the engine’s estimate from each walkable cell to the goal.
 
+Expand **Goals & waypoints** in Explore, use Inspect to pin a walkable cell and add an ordered stop or an alternative goal. Repeat for up to eight extra stops. The route panel shows leg costs or the goal reached. Each ordered leg starts fresh, with total search work summed across legs. Use Dijkstra or admissible A* for the cheapest goal. Alternative goals require one-way search. A new map clears extra stops.
+
 ## Controls
 
 | Action | Keyboard or pointer |

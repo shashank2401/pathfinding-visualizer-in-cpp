@@ -123,7 +123,7 @@ function paintLayers(
     path.textAlign = "center";
     path.textBaseline = "middle";
     path.fillStyle = "white";
-    path.fillText(label, cx, cy + 0.5);
+    path.fillText(label, cx, cy + 0.5, 1.7 * r);
   };
   const bitmap = document.createElement("canvas");
   bitmap.width = g.width;
@@ -282,7 +282,14 @@ function paintLayers(
       }
     }
     marker(g.start, "S", "#15803d");
-    marker(g.goal, "G", "#dc2626");
+    marker(g.goal, g.nearest ? "G1" : "G", "#dc2626");
+    g.stops?.forEach((id, j) =>
+      marker(
+        id,
+        g.nearest ? "G" + (j + 2) : "W" + (j + 1),
+        g.nearest ? "#dc2626" : "#6d28d9",
+      ),
+    );
   }
   function hover() {
     const { hover, pin, size, tool } = read();

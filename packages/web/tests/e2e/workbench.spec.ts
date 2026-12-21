@@ -542,3 +542,35 @@ test("Pseudocode and heuristic overlays follow the Wasm trace", async ({
   await step.scrollIntoViewIfNeeded();
   await shot(p, info, "costs");
 });
+test("Ordered waypoint costs and nearest goals survive sharing", async ({
+  page: p,
+}, info) => {
+  await p.getByText("Goals & waypoints").click();
+  await button(p, "Inspect").click();
+  await drag(p, 10, 2, 10, 2);
+  await button(p, "Add waypoint").click();
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  await expect(p.locator(".legs")).toContainText("Leg costs");
+  await shot(p, info, "waypoint");
+  await button(p, "Clear extra stops").click();
+  await drag(p, 9, 10, 9, 10);
+  await button(p, "Add goal").click();
+  await button(p, "Share").click();
+  const url = await p
+    .getByRole("textbox", { name: "Scenario link" })
+    .inputValue();
+  await p.goto("about:blank");
+  await p.goto(url);
+  await p.getByText(/Goals & waypoints/).click();
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  await expect(p.locator(".legs")).toContainText("Reached G2 · Total 3");
+  await shot(p, info, "goals");
+  await p.getByLabel("Algorithm", { exact: true }).selectOption("7");
+  await expect(p.getByText(/Incompatible settings/)).toBeVisible();
+  await button(p, "Run search").click();
+  await expect(p.getByRole("alert")).toContainText(
+    "Nearest-goal search requires",
+  );
+});

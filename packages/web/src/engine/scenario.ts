@@ -29,7 +29,8 @@ const schema = z.strictObject({
   height: int(256, 5),
   start: int(65535),
   goal: int(65535),
-  waypoints: z.array(int(65535)).length(0),
+  waypoints: z.array(int(65535)).max(8),
+  goals: z.array(int(65535)).max(8).optional(),
   rle: z.array(int(255)).max(131072),
   config,
   other: config,
@@ -42,7 +43,7 @@ export type Scenario = z.infer<typeof schema>;
 export const limit = 2 * 1024 * 1024;
 export function capture(): Scenario {
   const {
-    grid: { cells, ...g },
+    grid: { cells, stops, nearest, ...g },
     config,
     other,
     extra,
@@ -61,7 +62,8 @@ export function capture(): Scenario {
     schemaVersion: 1,
     ...g,
     rle,
-    waypoints: [],
+    waypoints: nearest ? [] : (stops ?? []),
+    ...(nearest && stops?.length ? { goals: stops } : {}),
     config,
     other,
     ...(extra.length ? { extra } : {}),
@@ -76,6 +78,8 @@ export function decode(value: unknown) {
     height,
     start,
     goal,
+    waypoints,
+    goals,
     rle,
     config,
     other,
@@ -100,8 +104,22 @@ export function decode(value: unknown) {
   }
   if (j !== cells.length || !cells[start] || !cells[goal] || start === goal)
     throw Error("Invalid grid size or endpoint");
+  const stops = goals?.length ? goals : waypoints;
+  if (
+    (goals?.length && waypoints.length) ||
+    stops.some((i) => !cells[i]) ||
+    new Set([start, goal, ...stops]).size !== stops.length + 2
+  )
+    throw Error("Invalid or duplicate route stops");
   return {
-    grid: { width, height, start, goal, cells },
+    grid: {
+      width,
+      height,
+      start,
+      goal,
+      cells,
+      ...(stops.length ? { stops, nearest: !!goals?.length } : {}),
+    },
     config,
     other,
     extra: extra ?? [],

@@ -133,7 +133,7 @@ export function reasonText(reason: number, c: Config) {
         ["α", "√2 × α", "2 × α"][c[1]] +
         ". Optimality is not guaranteed.",
       "Search budget exceeded",
-      "Incompatible settings",
+      "Incompatible settings. Use a single goal or select a one-way search.",
     ][reason] ?? "Checking configuration…"
   );
 }
@@ -317,6 +317,7 @@ export function Movement({ pane = 0 }: { pane?: number } = {}) {
   );
 }
 export function Generate() {
+  const hasStops = useLab((s) => !!s.grid.stops?.length);
   const gen = useLab((s) => s.gen),
     enabled = useLab((s) => s.ready && !s.busy);
   function set(patch: Partial<Pick<Generator, 0 | 1 | 2 | 3 | 4 | 5>>) {
@@ -431,6 +432,7 @@ export function Generate() {
         <Shuffle />
         Generate map
       </button>
+      {hasStops && <p>Generating a new map clears extra stops.</p>}
     </section>
   );
 }
@@ -546,11 +548,13 @@ export function Settings() {
       </section>
       <Movement />
       <Generate />
+      <Stops />
       <Teaching />
     </>
   );
 }
 function Teaching() {
+  const ordered = useLab((s) => !!s.grid.stops?.length && !s.grid.nearest);
   const c = useLab((s) => s.config),
     heat = useLab((s) => s.heat),
     labels = useLab((s) => s.labels);
@@ -595,7 +599,7 @@ function Teaching() {
           Cell costs and parent arrows
         </label>
         <p>Zoom to at least 36 pixels per cell for g, h and f.</p>
-        {c[0] >= 3 && c[0] <= 5 && (
+        {!ordered && c[0] >= 3 && c[0] <= 5 && (
           <>
             <label>
               <input
@@ -610,6 +614,96 @@ function Teaching() {
               estimate. Zero has no gradient.
             </p>
           </>
+        )}
+      </details>
+    </section>
+  );
+}
+function Stops() {
+  const grid = useLab((s) => s.grid),
+    pin = useLab((s) => s.pin);
+  const t = usePlayback().traces[0];
+  const stops = grid.stops ?? [];
+  const add =
+    !!grid.cells[pin] &&
+    ![grid.start, grid.goal, ...stops].includes(pin) &&
+    stops.length < 8;
+  function change(stops: number[], nearest: boolean) {
+    commit({ ...grid, stops, nearest: nearest && stops.length > 0 });
+    update({ tool: "Inspect" });
+  }
+  const reached = t?.run.path.at(-1);
+  const finished = t && t.cursor === t.run.count;
+  return (
+    <section className="stops">
+      <details>
+        <summary>
+          Goals & waypoints {stops.length ? "(" + stops.length + ")" : ""}
+        </summary>
+        <p>
+          Pin a free cell with Inspect, then add it here. Choose up to eight
+          ordered waypoints or extra goals. Generating a map clears these stops.
+        </p>
+        <button className="outline" onClick={() => update({ tool: "Inspect" })}>
+          Select with Inspect
+        </button>
+        {!grid.nearest && (
+          <button
+            className="outline"
+            disabled={!add}
+            onClick={() => change([...stops, pin], false)}
+          >
+            Add waypoint
+          </button>
+        )}
+        {(!stops.length || grid.nearest) && (
+          <button
+            className="outline"
+            disabled={!add}
+            onClick={() => change([...stops, pin], true)}
+          >
+            Add goal
+          </button>
+        )}
+        {grid.nearest && (
+          <p>
+            Search ends at the first goal expanded. Choose Dijkstra for minimum
+            cost or BFS for minimum hops.
+          </p>
+        )}
+        {stops.map((cell, i) => (
+          <div key={cell} className="row">
+            <span>
+              {grid.nearest ? "G" + (i + 2) : "W" + (i + 1)} · (
+              {cell % grid.width}, {Math.floor(cell / grid.width)})
+            </span>
+            <button
+              className="outline"
+              aria-label={"Remove stop " + (i + 1)}
+              onClick={() =>
+                change(
+                  stops.filter((v) => v !== cell),
+                  !!grid.nearest,
+                )
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        {stops.length > 0 && (
+          <button className="outline" onClick={() => change([], false)}>
+            Clear extra stops
+          </button>
+        )}
+        {finished && reached !== undefined && stops.length > 0 && (
+          <p className="legs">
+            {grid.nearest
+              ? "Reached G" +
+                (reached === grid.goal ? 1 : stops.indexOf(reached) + 2)
+              : "Leg costs " + t.run.legs.map(fmt).join(" + ")}{" "}
+            · Total {fmt(t.run.cost)}
+          </p>
         )}
       </details>
     </section>

@@ -1458,3 +1458,15 @@ h3 {
 .teaching details[open] > p {
   margin-top: 3px;
 }
+.stops details > button {
+  width: 100%;
+}
+.stops .row {
+  justify-content: space-between;
+}
+.stops .legs {
+  padding: 8px;
+  background: var(--soft);
+  color: var(--blue);
+  border-radius: 6px;
+}

@@ -124,3 +124,21 @@ test("warm-up and seven pure compute samples", async () => {
   }
   e.close();
 });
+test("route parity preserves leg costs, nearest target and blocked combinations", async () => {
+  const e = await boot();
+  for (const nearest of [false, true]) {
+    for (const algorithm of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      const req = scenario(20);
+      req.grid.stops = [39, 63, 344];
+      req.grid.nearest = nearest;
+      req.config[0] = algorithm;
+      req.grid.cells[39] = 12;
+      const { path, events, ...metrics } = e.run(req);
+      expect({ ...metrics, path: [...path] }).toEqual(native(req));
+      expect(metrics.status).toBe(nearest && algorithm >= 6 ? 4 : 0);
+      expect(metrics.legs.length).toBe(nearest ? 0 : 4);
+      expect(events.byteLength).toBe(16 * metrics.count);
+    }
+  }
+  e.close();
+});

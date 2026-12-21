@@ -42,6 +42,8 @@ struct Grid {
   int width, height;
   Index start, goal;
   std::vector<uint8_t> cells;
+  std::vector<Index> stops{};
+  bool nearest = false;
 };
 struct SearchConfig {
   int algorithm = Dijkstra, heuristic = Octile, movement = 8, corner = Never,
@@ -79,6 +81,7 @@ struct Result {
   std::vector<Index> path;
   std::vector<SearchEvent> events;
   std::vector<float> estimates;
+  std::vector<double> legs;
 };
 Status validate(const Grid &, const SearchConfig &);
 Result search(const Grid &, const SearchConfig &);

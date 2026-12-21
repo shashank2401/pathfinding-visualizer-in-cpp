@@ -5,6 +5,8 @@ export type Grid = {
   start: number;
   goal: number;
   cells: Uint8Array;
+  stops?: number[];
+  nearest?: boolean;
 };
 export type Config = [
   number,
@@ -47,6 +49,11 @@ export class Engine {
     if (!at || g.cells.length !== g.width * g.height)
       throw Error("Invalid grid");
     m.HEAPU8.set(g.cells, at);
+    if (g.stops?.length) {
+      const ptr = m._pf_stops(this.p, g.stops.length, Number(!!g.nearest));
+      if (!ptr) throw Error("Invalid stops");
+      new Uint32Array(m.HEAPU8.buffer, ptr, g.stops.length).set(g.stops);
+    }
   }
   generate(
     req: Request,
@@ -88,6 +95,7 @@ export class Engine {
       ...(teaching && get(12)
         ? { estimates: new Float32Array(copy(11, get(12) * 4)) }
         : {}),
+      legs: Array.from(m.HEAPF64.subarray(get(13) / 8, get(13) / 8 + get(14))),
       status: get(0),
       reason: get(10),
       cost: get(1),

@@ -3,6 +3,7 @@ export interface Module {
   HEAPF64: Float64Array;
   _pf_create_context(): number;
   _pf_destroy_context(p: number): void;
+  _pf_stops(p: number, count: number, nearest: number): number;
   _pf_configure(...params: number[]): number;
   _pf_generate_map(...args: number[]): number;
   _pf_optimality(p: number): number;

@@ -9,6 +9,8 @@ int main() {
     std::cin >> j;
     Grid g{j.at("width"), j.at("height"), j.at("start"), j.at("goal"),
            j.at("cells")};
+    g.stops = j.value("stops", std::vector<Index>{});
+    g.nearest = j.value("nearest", false);
     auto a = j.at("config");
     SearchConfig c{a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]};
     if (j.contains("generator")) {
@@ -27,7 +29,8 @@ int main() {
       return 0;
     }
     auto r = search(g, c);
-    std::cout << json{{"status", r.status},
+    std::cout << json{{"legs", r.legs},
+                      {"status", r.status},
                       {"reason", r.optimality.reason},
                       {"cost", r.cost},
                       {"expanded", r.expanded},

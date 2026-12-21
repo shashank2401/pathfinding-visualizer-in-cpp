@@ -24,6 +24,13 @@ EMSCRIPTEN_KEEPALIVE uint8_t *pf_configure(Context *p, int w, int h, Index s,
   p->cfg = {alg, heuristic, movement, corner, tie, alpha, beta, weight};
   return p->grid.cells.data();
 }
+EMSCRIPTEN_KEEPALIVE Index *pf_stops(Context *p, int n, int nearest) {
+  if (n < 1 || n > 8)
+    return nullptr;
+  p->grid.stops.resize(n);
+  p->grid.nearest = nearest;
+  return p->grid.stops.data();
+}
 EMSCRIPTEN_KEEPALIVE double *pf_run_search(Context *p) {
   auto &r = p->result;
   r = search(p->grid, p->cfg);
@@ -41,6 +48,8 @@ EMSCRIPTEN_KEEPALIVE double *pf_run_search(Context *p) {
   a[10] = r.optimality.reason;
   a[11] = uintptr_t(r.estimates.data());
   a[12] = r.estimates.size();
+  a[13] = uintptr_t(r.legs.data());
+  a[14] = r.legs.size();
   return a;
 }
 

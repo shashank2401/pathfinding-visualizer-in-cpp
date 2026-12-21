@@ -30,6 +30,8 @@ export function summary(r: Run, c: Config, reference?: number) {
     algorithm: algorithms[c[0]],
     found,
     cost: found ? r.cost : null,
+    legs: r.legs,
+    reached: r.path.at(-1) ?? null,
     steps: found ? r.path.length - 1 : null,
     expanded: r.expanded,
     discovered: r.discovered,
@@ -99,9 +101,11 @@ function Pane({ pane }: { pane: number }) {
       >
         {reason === 0
           ? "Guaranteed optimal"
-          : reason > 0
-            ? "Not guaranteed optimal"
-            : "Checking…"}
+          : reason === 6
+            ? "Incompatible settings"
+            : reason > 0
+              ? "Not guaranteed optimal"
+              : "Checking…"}
         {t && t.cursor === t.run.count && (
           <span className="mono">
             Cost {t.run.path.length ? fmt(t.run.cost) : "—"} · {t.run.expanded}{" "}
