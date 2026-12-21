@@ -13,7 +13,7 @@ const config = z.tuple([
   z.number().min(1).max(5),
 ]);
 const gen = z.tuple([
-  int(3),
+  int(6),
   z
     .string()
     .regex(/^\d{1,20}$/)

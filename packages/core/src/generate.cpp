@@ -48,6 +48,135 @@ void maze(Grid &g, SplitMix64 &rng, int braid) {
       if ((x + y) % 2 && rng.next(100) < braid)
         a[y * w + x] = 1;
 }
+struct Edge {
+  int a, b;
+};
+void tree(Grid &g, SplitMix64 &rng, bool prim) {
+  const int w = g.width, h = g.height;
+  auto &cells = g.cells;
+  std::fill(cells.begin(), cells.end(), 0);
+  std::vector<Edge> edges;
+  auto add = [&](int v) {
+    int x = v % w, y = v / w;
+    if (x + 2 < w)
+      edges.push_back({v, v + 2});
+    if (y + 2 < h)
+      edges.push_back({v, v + 2 * w});
+    if (prim && x >= 2)
+      edges.push_back({v, v - 2});
+    if (prim && y >= 2)
+      edges.push_back({v, v - 2 * w});
+  };
+  std::vector<int> parent;
+  if (prim) {
+    int seed = 2 * rng.next((w + 1) / 2);
+    seed += 2 * w * rng.next((h + 1) / 2);
+    cells[seed] = 1;
+    add(seed);
+  } else {
+    parent.resize(cells.size(), -1);
+    for (int y = 0; y < h; y += 2)
+      for (int x = 0; x < w; x += 2)
+        add(y * w + x);
+  }
+  auto root = [&](int v) {
+    while (parent[v] >= 0) {
+      if (parent[parent[v]] >= 0)
+        parent[v] = parent[parent[v]];
+      v = parent[v];
+    }
+    return v;
+  };
+  while (!edges.empty()) {
+    auto &chosen = edges[rng.next(edges.size())];
+    auto [a, b] = chosen;
+    chosen = edges.back();
+    edges.pop_back();
+    if (prim) {
+      if (cells[b])
+        continue;
+      add(b);
+    } else {
+      auto i = root(a), j = root(b);
+      if (i == j)
+        continue;
+      if (parent[i] > parent[j])
+        std::swap(i, j);
+      parent[i] += parent[j];
+      parent[j] = i;
+    }
+    cells[a] = cells[b] = cells[(a + b) / 2] = 1;
+  }
+  // Join pins that fall between lattice nodes on even-sized boards.
+  for (int v : {int(g.start), int(g.goal)}) {
+    if (v % w % 2 && v / w % 2)
+      cells[v - 1] = 1;
+    cells[v] = 1;
+  }
+}
+
+void caves(Grid &g, SplitMix64 &rng) {
+  auto &a = g.cells;
+  int n = a.size(), w = g.width, h = g.height;
+  for (auto &cell : a)
+    cell = rng.next(100) >= 45;
+  // B5678/S45678 on walls. Outside the board counts as solid.
+  auto next = a;
+  for (int round = 0; round < 5; ++round) {
+    for (int u = 0; u < n; ++u) {
+      int walls = 0;
+      for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy)
+            continue;
+          int x = u % w + dx, y = u / w + dy;
+          if (x < 0 || x >= w || y < 0 || y >= h || !a[y * w + x])
+            ++walls;
+        }
+      next[u] = walls < (a[u] ? 5 : 4);
+    }
+    next.swap(a);
+  }
+  std::vector<int> largest;
+  for (int u = 0; u < n; ++u) {
+    if (!a[u])
+      continue;
+    std::vector<int> room{u};
+    a[u] = 0;
+    for (size_t i = 0; i < room.size(); ++i) {
+      int v = room[i];
+      for (int j : {v - w, v + w, v - 1, v + 1}) {
+        if (j < 0 || j >= n || !a[j] || std::abs(j % w - v % w) > 1)
+          continue;
+        a[j] = 0;
+        room.push_back(j);
+      }
+    }
+    if (room.size() > largest.size())
+      largest.swap(room);
+  }
+  if (largest.empty())
+    largest.push_back(g.start);
+  for (int u : largest)
+    a[u] = 1;
+  for (int v : {int(g.start), int(g.goal)}) {
+    auto distance = [&](int t) {
+      return std::abs(t % w - v % w) + std::abs(t / w - v / w);
+    };
+    int target =
+        *std::min_element(largest.begin(), largest.end(), [&](int i, int j) {
+          return distance(i) < distance(j);
+        });
+    while (!a[v]) {
+      a[v] = 1;
+      if (v % w != target % w)
+        v += v % w < target % w ? 1 : -1;
+      else
+        v += v < target ? w : -w;
+    }
+  }
+}
+
 void divide(Grid &g, SplitMix64 &rng, int x, int y, int right, int bottom) {
   int w = right - x, h = bottom - y;
   if (w < 2 || h < 2)
@@ -96,7 +225,7 @@ void noise(Grid &g, SplitMix64 &rng, bool ridges) {
 } // namespace
 bool generate(Grid &g, const SearchConfig &c, int kind, uint64_t seed,
               int density, int braid, bool ridges, bool solvable) {
-  if (validate(g, c) != Ok || kind < 0 || kind > 3 || density < 0 ||
+  if (validate(g, c) != Ok || kind < 0 || kind > 6 || density < 0 ||
       density > 60 || braid < 0 || braid > 30)
     return false;
   SplitMix64 rng{seed};
@@ -115,6 +244,13 @@ bool generate(Grid &g, const SearchConfig &c, int kind, uint64_t seed,
       break;
     case 2:
       divide(g, rng, 0, 0, g.width - 1, g.height - 1);
+      break;
+    case 4:
+    case 5:
+      tree(g, rng, kind == 4);
+      break;
+    case 6:
+      caves(g, rng);
       break;
     case 3:
       noise(g, rng, ridges);

@@ -335,6 +335,9 @@ export function Generate() {
           "Backtracking maze",
           "Division maze",
           "Weighted terrain",
+          "Prim’s maze",
+          "Kruskal’s maze",
+          "Cellular caves",
         ]}
         onChange={(v) => set({ 0: v })}
       />

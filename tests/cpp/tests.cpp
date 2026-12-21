@@ -203,3 +203,34 @@ TEST_CASE(
     REQUIRE(search(g, c).status == ExpansionLimitExceeded);
   }
 }
+
+TEST_CASE("Prim, Kruskal and caves produce connected, deterministic terrain") {
+  for (int kind : {4, 5, 6}) {
+    for (int seed = 0; seed < 45; ++seed) {
+      int w = seed == 44 ? 256 : 5 + seed,
+          h = seed == 44 ? 256 : 5 + (seed * 7) % 53;
+      Grid g{w, h, Index(w + 1), Index(w * h - 1),
+             std::vector<uint8_t>(w * h, 1)};
+      SearchConfig c;
+      c.movement = 4;
+      auto duplicate = g;
+      REQUIRE(generate(g, c, kind, seed, 25, 0, false, false));
+      REQUIRE(generate(duplicate, c, kind, seed, 25, 0, false, false));
+      REQUIRE(g.cells == duplicate.cells);
+      Oracle o{g.cells.data(), w, h, int(g.start), int(g.goal), 4, 0, 1, 1};
+      REQUIRE(o.oracleUnweightedBfs() >= 0);
+      std::vector<Index> todo{g.start};
+      auto left = g.cells;
+      left[g.start] = 0;
+      for (size_t i = 0; i < todo.size(); ++i) {
+        int u = todo[i];
+        for (int j : {u - w, u + w, u - 1, u + 1})
+          if (j >= 0 && j < w * h && std::abs(j % w - u % w) <= 1 && left[j]) {
+            left[j] = 0;
+            todo.push_back(j);
+          }
+      }
+      REQUIRE(std::count(left.begin(), left.end(), 1) == 0);
+    }
+  }
+}

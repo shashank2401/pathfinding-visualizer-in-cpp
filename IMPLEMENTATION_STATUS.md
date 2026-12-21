@@ -35,3 +35,5 @@ Hosted M3 run [50838534304](https://github.com/shashank2401/pathfinding-visualiz
 
 Bidirectional BFS and Dijkstra use level and distance bounds, respectively. The native ASan/UBSan suite passed the original 1,000 grids with both algorithms and 1,000 additional asymmetric grids. Eight algorithms passed 80 native/Wasm parity cases in total.
 Lint, strict build, asset validation, nine Vitest tests and 14 Chromium checks passed. Next verify Prim, Kruskal and caves before extending comparison.
+
+The P0 release point is `caa118b` with 37 Playwright passes and two CDP-only skips in [50839280052](https://github.com/shashank2401/pathfinding-visualizer-in-cpp/actions/runs/50839280052). M4 `c3d1565` added the two-ended searches. Prim, Kruskal and B5678/S45678 caves now support deterministic seeds and pin connectivity. Native ASan/UBSan passed 135 new map checks including 256², all seven generators participated in parity, and the web checks passed including three targeted Chromium flows. Next extend synchronized comparisons and verify Diff.

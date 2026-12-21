@@ -389,3 +389,19 @@ test("Bidirectional frontiers, hop warning and optimal cost", async ({
   ).toBe(true);
   await shot(p, info, "bidirectional");
 });
+test("Generate and solve seeded trees and caves", async ({ page: p }, info) => {
+  const maps = new Set<string>();
+  for (const i of ["4", "5", "6"]) {
+    await p.getByLabel("Map type", { exact: true }).selectOption(i);
+    await button(p, "Generate map").click();
+    await expect(button(p, "Run search")).toBeEnabled();
+    await button(p, "Run search").click();
+    await button(p, "Jump to end").click();
+    await expect(p.locator(".metrics strong").first()).toHaveText(
+      /^\d+\.?\d*$/,
+    );
+    maps.add(await gridBytes(p));
+    await shot(p, info, ["prim", "kruskal", "caves"][+i - 4]!);
+  }
+  expect(maps.size).toBe(3);
+});

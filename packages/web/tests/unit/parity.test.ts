@@ -50,7 +50,7 @@ test("80 native and Wasm scenarios including generated terrain", async () => {
       i % 8 === 5 ? 2 : 1,
     ]);
     const gen: Generator = [
-      Math.floor(i / 8) % 4,
+      i % 7,
       String(1234567890123456789n + BigInt(i)),
       35,
       10,
