@@ -356,3 +356,66 @@ TEST_CASE("JPS rays and reconstructed paths against independent Dijkstra") {
     REQUIRE(search(grid, bad).status == IncompatibleConfig);
   }
 }
+
+TEST_CASE(
+    "generate stays independent of search algorithm and preserves valid stops") {
+  // JPS selected on a prior weighted grid with blocked endpoints must still
+  // generate a valid unit-cost maze.
+  {
+    Grid g{20, 20, 0, 399, std::vector<uint8_t>(400, 5)};
+    g.cells[0] = 0;
+    g.cells[399] = 0;
+    SearchConfig jps;
+    jps.algorithm = JPS;
+    REQUIRE(generate(g, jps, 1, 42, 25, 0, false, true));
+    REQUIRE(validate(g, jps) == Ok);
+    auto r = search(g, jps);
+    REQUIRE(r.status == Ok);
+    REQUIRE(!r.path.empty());
+  }
+
+  // Ordered waypoints across all generator kinds must remain walkable and
+  // form a valid, solvable multi-leg route when solvable=true.
+  for (int kind = 0; kind <= 6; ++kind) {
+    Grid g{20, 20, 0, 399, std::vector<uint8_t>(400, 1)};
+    g.stops = {21, 185, 317};
+    g.nearest = false;
+    SearchConfig c;
+    c.algorithm = Dijkstra;
+    c.movement = 4;
+    REQUIRE(generate(g, c, kind, 100 + kind, 60, 0, true, true));
+    REQUIRE(validate(g, c) == Ok);
+    auto r = search(g, c);
+    REQUIRE(r.status == Ok);
+    REQUIRE(!r.path.empty());
+    REQUIRE(r.legs.size() == 4);
+  }
+
+  // Nearest-goal mode with extra goals must keep all goals walkable and
+  // guarantee at least one reachable goal when solvable=true.
+  for (int kind : {0, 1, 2, 3, 4, 5, 6}) {
+    Grid g{20, 20, 0, 399, std::vector<uint8_t>(400, 1)};
+    g.stops = {63, 211};
+    g.nearest = true;
+    SearchConfig c;
+    c.algorithm = AStar;
+    c.movement = 4;
+    REQUIRE(generate(g, c, kind, 200 + kind, 60, 0, true, true));
+    REQUIRE(validate(g, c) == Ok);
+    auto r = search(g, c);
+    REQUIRE(r.status == Ok);
+    REQUIRE(!r.path.empty());
+  }
+
+  // Invalid stop configurations must be rejected cleanly.
+  {
+    Grid g{10, 10, 0, 99, std::vector<uint8_t>(100, 1)};
+    SearchConfig c;
+    g.stops = {10, 10}; // duplicate
+    REQUIRE_FALSE(generate(g, c, 0, 1, 25, 0, false, true));
+    g.stops = {0}; // matches start
+    REQUIRE_FALSE(generate(g, c, 0, 1, 25, 0, false, true));
+    g.stops = {100}; // out of bounds
+    REQUIRE_FALSE(generate(g, c, 0, 1, 25, 0, false, true));
+  }
+}

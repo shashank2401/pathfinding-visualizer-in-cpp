@@ -37,12 +37,16 @@ void maze(Grid &g, SplitMix64 &rng, int braid) {
     a[v] = a[(u + v) / 2] = 1;
     stack.push_back(v);
   }
-  // Endpoints on the last row/column must connect to the lattice too.
-  for (int v : {int(g.start), int(g.goal)}) {
+  // Endpoints and stops on odd cells must connect to the lattice too.
+  auto connect = [&](int v) {
     if (v % w % 2 && v / w % 2)
       a[v - 1] = 1;
     a[v] = 1;
-  }
+  };
+  connect(int(g.start));
+  connect(int(g.goal));
+  for (Index s : g.stops)
+    connect(int(s));
   for (int y = 0; y < h - 1; y++)
     for (int x = 0; x < w - 1; x++)
       if ((x + y) % 2 && rng.next(100) < braid)
@@ -108,11 +112,15 @@ void tree(Grid &g, SplitMix64 &rng, bool prim) {
     cells[a] = cells[b] = cells[(a + b) / 2] = 1;
   }
   // Join pins that fall between lattice nodes on even-sized boards.
-  for (int v : {int(g.start), int(g.goal)}) {
+  auto connect = [&](int v) {
     if (v % w % 2 && v / w % 2)
       cells[v - 1] = 1;
     cells[v] = 1;
-  }
+  };
+  connect(int(g.start));
+  connect(int(g.goal));
+  for (Index s : g.stops)
+    connect(int(s));
 }
 
 void caves(Grid &g, SplitMix64 &rng) {
@@ -159,7 +167,7 @@ void caves(Grid &g, SplitMix64 &rng) {
     largest.push_back(g.start);
   for (int u : largest)
     a[u] = 1;
-  for (int v : {int(g.start), int(g.goal)}) {
+  auto connect = [&](int v) {
     auto distance = [&](int t) {
       return std::abs(t % w - v % w) + std::abs(t / w - v / w);
     };
@@ -174,7 +182,11 @@ void caves(Grid &g, SplitMix64 &rng) {
       else
         v += v < target ? w : -w;
     }
-  }
+  };
+  connect(int(g.start));
+  connect(int(g.goal));
+  for (Index s : g.stops)
+    connect(int(s));
 }
 
 void divide(Grid &g, SplitMix64 &rng, int x, int y, int right, int bottom) {
@@ -225,12 +237,23 @@ void noise(Grid &g, SplitMix64 &rng, bool ridges) {
 } // namespace
 bool generate(Grid &g, const SearchConfig &c, int kind, uint64_t seed,
               int density, int braid, bool ridges, bool solvable) {
-  if (validate(g, c) != Ok || kind < 0 || kind > 6 || density < 0 ||
-      density > 60 || braid < 0 || braid > 30)
+  if (g.width < 5 || g.width > 256 || g.height < 5 || g.height > 256 ||
+      g.cells.size() != size_t(g.width * g.height) ||
+      g.start >= g.cells.size() || g.goal >= g.cells.size() ||
+      g.stops.size() > 8 || (c.movement != 4 && c.movement != 8) ||
+      c.corner < Never || c.corner > Always || kind < 0 || kind > 6 ||
+      density < 0 || density > 60 || braid < 0 || braid > 30)
     return false;
+  for (auto i = g.stops.begin(); i != g.stops.end(); ++i) {
+    if (*i >= g.cells.size() || *i == g.start || *i == g.goal ||
+        std::find(g.stops.begin(), i, *i) != i)
+      return false;
+  }
   SplitMix64 rng{seed};
-  auto check = c;
+  SearchConfig check{};
   check.algorithm = BFS;
+  check.movement = c.movement;
+  check.corner = c.corner;
   check.recordEvents = false;
   for (int attempt = 0; attempt < 16; attempt++) {
     std::fill(g.cells.begin(), g.cells.end(), 1);
@@ -257,17 +280,31 @@ bool generate(Grid &g, const SearchConfig &c, int kind, uint64_t seed,
       break;
     }
     g.cells[g.start] = g.cells[g.goal] = 1;
+    for (Index stop : g.stops)
+      g.cells[stop] = 1;
     if (!solvable || !search(g, check).path.empty())
       return true;
   }
   // Deterministic fallback for near-impossible densities.
-  int v = g.start, t = g.goal;
-  while (v != t) {
-    int step = v % g.width == t % g.width ? g.width : 1;
-    if (step == 1 ? v % g.width > t % g.width : v > t)
-      step = -step;
-    v += step;
+  auto carve = [&](int v, int t) {
     g.cells[v] = 1;
+    while (v != t) {
+      int step = v % g.width == t % g.width ? g.width : 1;
+      if (step == 1 ? v % g.width > t % g.width : v > t)
+        step = -step;
+      v += step;
+      g.cells[v] = 1;
+    }
+  };
+  if (!g.nearest && !g.stops.empty()) {
+    int prev = int(g.start);
+    for (Index stop : g.stops) {
+      carve(prev, int(stop));
+      prev = int(stop);
+    }
+    carve(prev, int(g.goal));
+  } else {
+    carve(int(g.start), int(g.goal));
   }
   return true;
 }

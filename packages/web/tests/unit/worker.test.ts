@@ -38,3 +38,52 @@ test("hard cancellation replaces the Worker and rejects stale results", () => {
     vi.unstubAllGlobals();
   }
 });
+
+test("in-flight cancellation queues the latest run until the replacement Worker is ready", () => {
+  const workers: TestWorker[] = [];
+  class TestWorker {
+    onmessage!: (event: { data: unknown }) => void;
+    terminate = vi.fn();
+    postMessage = vi.fn();
+    constructor() {
+      workers.push(this);
+    }
+    reply(data: unknown) {
+      this.onmessage({ data });
+    }
+  }
+  vi.stubGlobal("Worker", TestWorker);
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  try {
+    boot();
+    const first = workers[0]!;
+    first.reply({ ready: true, boot: 1 });
+    run("search");
+    expect(read().busy).toBe(true);
+    // Simulate Learn clicking an experiment while a search is still in flight:
+    // state update triggers reset() (rebooting Worker), then Learn calls run().
+    reset();
+    expect(read().ready).toBe(false);
+    run("generate");
+    run("search");
+    const replacement = workers[1]!;
+    expect(replacement.postMessage).not.toHaveBeenCalled();
+    replacement.reply({ ready: true, boot: 1 });
+    expect(read().ready).toBe(true);
+    expect(read().busy).toBe(true);
+    // Only the latest intended action ("search") runs once, with no duplicate check.
+    expect(replacement.postMessage).toHaveBeenCalledTimes(1);
+    expect(replacement.postMessage.mock.calls[0]![0].action).toBe("search");
+    // Cancelling while a queued run is waiting prevents it from firing on ready.
+    reset();
+    run("search");
+    reset();
+    const third = workers[2]!;
+    third.reply({ ready: true, boot: 1 });
+    expect(read().busy).toBe(false);
+    expect(third.postMessage).toHaveBeenCalledTimes(1);
+    expect(third.postMessage.mock.calls[0]![0].action).toBe("check");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

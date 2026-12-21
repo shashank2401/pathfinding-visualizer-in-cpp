@@ -6,6 +6,7 @@ const pool: Worker[] = [];
 let id = 0;
 let results: Run[] = [];
 let retries = 0;
+let pending: string | undefined;
 // Keep one endpoint search in flight and coalesce pointer moves to the latest grid.
 let preview: ReturnType<typeof read>["grid"] | undefined;
 export function liveSearch() {
@@ -24,12 +25,14 @@ export function liveSearch() {
   preview = grid;
 }
 export function boot() {
+  pending = undefined;
   pool.forEach((w) => w.terminate());
   pool.length = 0;
   update({ ready: false, busy: false });
   spawn(0);
 }
 function failed() {
+  pending = undefined;
   update({
     error:
       "Engine interrupted. The grid is preserved. Retry to reload WebAssembly.",
@@ -58,7 +61,13 @@ function spawn(pane: number) {
       performance.mark("engine-ready", { detail: data.boot });
       if (!pane) {
         update({ ready: true });
-        check();
+        if (pending) {
+          const action = pending;
+          pending = undefined;
+          run(action);
+        } else {
+          check();
+        }
       }
       return;
     }
@@ -181,6 +190,7 @@ export function check() {
   if (read().ready && !read().busy) send("check");
 }
 export function reset() {
+  pending = undefined;
   preview = undefined;
   id++;
   if (read().busy) boot();
@@ -200,7 +210,10 @@ export function run(action = "search") {
     return;
   }
   reset();
-  if (!read().ready) return;
+  if (!read().ready) {
+    pending = action;
+    return;
+  }
   update({ busy: true, hint: false, error: "" });
   send(action);
 }
