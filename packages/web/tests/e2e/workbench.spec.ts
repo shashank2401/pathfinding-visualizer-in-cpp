@@ -574,3 +574,43 @@ test("Ordered waypoint costs and nearest goals survive sharing", async ({
     "Nearest-goal search requires",
   );
 });
+test("JPS displays jump rays and blocks invalid moves", async ({
+  page: p,
+}, info) => {
+  await p.getByLabel("Algorithm", { exact: true }).selectOption("8");
+  await button(p, "4-way").click();
+  await expect(p.getByText(/JPS requires weight 1/)).toBeVisible();
+  await button(p, "8-way").click();
+  await expect(p.getByText("Guaranteed optimal")).toBeVisible();
+  await p.getByLabel("Playback speed").press("Home");
+  await button(p, "Run search").click();
+  await button(p, "Pause").click();
+  await button(p, "Jump to start").click();
+  for (let i = 0; i < 3; i++) await button(p, "Step forward").click();
+  await p.getByText("Pseudocode & overlays").click();
+  await expect(p.locator("li[aria-current=step]")).toHaveText(
+    "Scan ray to next jump point",
+  );
+  await button(p, "Jump to end").click();
+  await expect(p.locator(".metrics strong").first()).toHaveText("28.657");
+  await shot(p, info, "jps");
+});
+test("Live endpoint search updates before release and preserves undo", async ({
+  page: p,
+}) => {
+  await p.getByLabel("Live endpoint search").check();
+  const a = await point(p, 33, 14),
+    b = await point(p, 10, 10);
+  await p.mouse.move(a.x, a.y);
+  await p.mouse.down();
+  await p.mouse.move(b.x, b.y, { steps: 6 });
+  await expect(p.locator(".metrics strong").first()).toHaveText("4");
+  await p.mouse.up();
+  await expect(button(p, "Replay")).toBeVisible();
+  await button(p, "Undo").click();
+  await expect(p.locator(".board")).toHaveAttribute(
+    "aria-label",
+    /Goal column 33, row 14/,
+  );
+  await expect(button(p, "Run search")).toBeEnabled();
+});

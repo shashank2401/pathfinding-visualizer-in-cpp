@@ -13,7 +13,11 @@ export default defineConfig({
   },
   projects: [
     { name: "firefox", use: { browserName: "firefox" } },
-    { name: "webkit", use: { browserName: "webkit" } },
+    {
+      name: "webkit",
+      retries: process.env.CI ? 1 : 0,
+      use: { browserName: "webkit", trace: "retain-on-failure" },
+    },
     {
       name: "chromium",
       use: {

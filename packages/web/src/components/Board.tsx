@@ -10,7 +10,7 @@ import {
 } from "../engine/editor";
 import type { Grid } from "../wasm/client";
 import { cellAt, renderer, zoom } from "../engine/renderer";
-import { reset } from "../engine/workerPool";
+import { reset, liveSearch } from "../engine/workerPool";
 type Drag = { tool: Tool; original: Grid; last: number; x: number; y: number };
 export function Board({ pane = 0 }: { pane?: number }) {
   const el = useRef<HTMLDivElement>(null),
@@ -76,10 +76,14 @@ export function Board({ pane = 0 }: { pane?: number }) {
     stroke(next, d.last < 0 ? i : d.last, i, d.tool, size, weight);
     d.last = i;
     update({ grid: next, hint: false });
+    if (d.tool === "Start" || d.tool === "Goal") liveSearch();
   }
   function finish() {
     const d = drag.current;
-    if (d && read().grid !== d.original) commit(read().grid, d.original);
+    if (d && read().grid !== d.original) {
+      commit(read().grid, d.original);
+      if (d.tool === "Start" || d.tool === "Goal") liveSearch();
+    }
     drag.current = null;
   }
   function distance() {
@@ -110,7 +114,10 @@ export function Board({ pane = 0 }: { pane?: number }) {
         el.current!.setPointerCapture(e.pointerId);
         points.set(e.pointerId, [e.clientX, e.clientY]);
         if (points.size > 1) {
-          if (drag.current) update({ grid: drag.current.original });
+          if (drag.current) {
+            reset();
+            update({ grid: drag.current.original });
+          }
           drag.current = null;
           return;
         }

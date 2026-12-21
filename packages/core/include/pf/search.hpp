@@ -13,7 +13,8 @@ enum Algorithm {
   Greedy,
   Weighted,
   BiBFS,
-  BiDijkstra
+  BiDijkstra,
+  JPS
 };
 enum Heuristic { Octile, Euclidean, Manhattan, Chebyshev, Zero };
 enum CornerPolicy { Never, AtMostOneObstacle, Always };
@@ -28,7 +29,7 @@ enum Status {
   MemoryLimitExceeded,
   InternalError
 };
-enum EventType : uint8_t { Discover, Relax, Expand, PathNode };
+enum EventType : uint8_t { Discover, Relax, Expand, PathNode, JumpRay };
 struct SearchEvent {
   Index cell;
   EventType type;

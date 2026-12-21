@@ -22,6 +22,10 @@ In Explore, expand **Pseudocode & overlays**. Step through a recorded search to 
 
 Expand **Goals & waypoints** in Explore, use Inspect to pin a walkable cell and add an ordered stop or an alternative goal. Repeat for up to eight extra stops. The route panel shows leg costs or the goal reached. Each ordered leg starts fresh, with total search work summed across legs. Use Dijkstra or admissible A* for the cheapest goal. Alternative goals require one-way search. A new map clears extra stops.
 
+Jump Point Search uses iterative horizontal, vertical and diagonal sweeps to find jump points. Orange cells mark jump rays. The reported path includes every step and timings include preprocessing. Use unit terrain, one goal, no waypoints, 8-way movement and strict corners. Choose Octile with diagonal cost between one and two straight steps. Euclidean also requires a diagonal cost of at least √2 times the straight cost.
+
+Turn on **Live endpoint search** in Explore to show the updated result as you drag S or G on grids up to 100 × 100. Larger boards use the normal Run button.
+
 ## Controls
 
 | Action | Keyboard or pointer |

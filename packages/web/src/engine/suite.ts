@@ -18,6 +18,7 @@ export const presets: [string, number, number, number][] = [
   ["DFS", 1, 0, 1],
   ["Bi-BFS", 6, 0, 1],
   ["Bi-Dijkstra", 7, 0, 1],
+  ["JPS", 8, 0, 1],
 ];
 export interface Suite {
   algorithms: number[];

@@ -130,6 +130,7 @@ export const useLab = create(() => ({
   extraReasons: [-1, -1],
   diff: false,
   heat: false,
+  live: false,
   labels: false,
   percent: false,
   lesson: "",

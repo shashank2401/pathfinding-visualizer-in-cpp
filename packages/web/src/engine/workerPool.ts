@@ -6,6 +6,23 @@ const pool: Worker[] = [];
 let id = 0;
 let results: Run[] = [];
 let retries = 0;
+// Keep one endpoint search in flight and coalesce pointer moves to the latest grid.
+let preview: ReturnType<typeof read>["grid"] | undefined;
+export function liveSearch() {
+  const { live, grid, compare, busy, ready } = read();
+  if (
+    preview ||
+    !live ||
+    compare ||
+    busy ||
+    !ready ||
+    grid.width > 100 ||
+    grid.height > 100
+  )
+    return;
+  send("preview");
+  preview = grid;
+}
 export function boot() {
   pool.forEach((w) => w.terminate());
   pool.length = 0;
@@ -69,6 +86,15 @@ function spawn(pane: number) {
       commit({ ...g, cells: data.cells, stops: [], nearest: false });
       return;
     }
+    const instant = !!preview;
+    if (preview) {
+      const stale = g !== preview;
+      preview = undefined;
+      if (stale) {
+        liveSearch();
+        return;
+      }
+    }
     const r: Run = data.result;
     const name = "worker-transfer-" + pane;
     performance.clearMarks(name);
@@ -88,7 +114,9 @@ function spawn(pane: number) {
         error:
           r.status === 5
             ? "Search expansion limit reached."
-            : "Invalid search settings.",
+            : configurations()[pane]?.[0] === 8
+              ? "JPS requires a single goal, no waypoints, unit terrain, 8-way moves, strict corners and supported costs. Check settings."
+              : "Invalid search settings.",
       });
       return;
     }
@@ -112,7 +140,8 @@ function spawn(pane: number) {
           ),
       ),
     );
-    player.play();
+    if (instant) player.seek(player.total);
+    else player.play();
   };
 }
 function dispatch(pane: number, action: string, config: Config) {
@@ -135,11 +164,15 @@ function dispatch(pane: number, action: string, config: Config) {
   );
 }
 function send(action: string) {
+  preview = undefined;
   const configs = configurations();
   id++;
   results = [];
-  if (action === "generate") dispatch(0, action, read().config);
-  else {
+  if (action === "generate") {
+    const config: Config = [...read().config];
+    config[0] = 0;
+    dispatch(0, action, config);
+  } else {
     while (pool.length > configs.length) pool.pop()!.terminate();
     configs.forEach((config, i) => dispatch(i, action, config));
   }
@@ -148,6 +181,7 @@ export function check() {
   if (read().ready && !read().busy) send("check");
 }
 export function reset() {
+  preview = undefined;
   id++;
   if (read().busy) boot();
   results = [];

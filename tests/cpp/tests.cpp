@@ -287,3 +287,72 @@ TEST_CASE("ordered legs and nearest goal use independent weighted distances") {
     REQUIRE(search(g, c).status == IncompatibleConfig);
   }
 }
+TEST_CASE("JPS rays and reconstructed paths against independent Dijkstra") {
+  std::mt19937 rng(18573);
+  for (int i = 0; i < 1500; ++i) {
+    int w = 5 + rng() % 42, h = 5 + rng() % 42;
+    Grid g{w, h, Index(rng() % (w * h)), Index(rng() % (w * h)),
+           std::vector<uint8_t>(w * h, 1)};
+    SearchConfig c;
+    if (i % 4 == 0)
+      REQUIRE(
+          generate(g, c, (i % 3 == 2 ? 5 : i % 3 + 1), i, 25, 0, false, false));
+    else
+      for (auto &cell : g.cells)
+        cell = rng() % 100 >= unsigned(i % 45);
+    g.cells[g.start] = g.cells[g.goal] = 1;
+    c.algorithm = JPS;
+    double costs[] = {1, 1.1, std::sqrt(2.), 1.75, 2};
+    c.beta = costs[i % 5];
+    c.heuristic = (c.beta >= std::sqrt(2.) && i % 2) ? Euclidean : Octile;
+    Oracle o{g.cells.data(), w, h, int(g.start), int(g.goal), 8, 0, 1, c.beta};
+    auto best = o.oracleDijkstra();
+    CAPTURE(i, w, h, c.beta, g.start, g.goal, best);
+    auto r = search(g, c);
+    REQUIRE(r.optimality.guaranteedOptimal);
+    REQUIRE(r.path.empty() == std::isinf(best));
+    if (!r.path.empty()) {
+      REQUIRE(std::abs(r.cost - best) < 1e-9);
+      REQUIRE(o.validatePathIndependent(r.path, r.cost));
+    }
+    c.recordEvents = false;
+    auto silent = search(g, c);
+    REQUIRE((silent.path == r.path && silent.events.empty() &&
+             silent.expanded == r.expanded));
+  }
+  Grid g{256, 256, 0, 65535, std::vector<uint8_t>(65536, 1)};
+  SearchConfig c;
+  c.algorithm = JPS;
+  auto open = search(g, c);
+  REQUIRE(open.expanded == 2);
+  REQUIRE(open.path.size() == 256);
+  REQUIRE(open.events[2].type == JumpRay);
+  for (int i = 0; i < 7; ++i) {
+    auto bad = c;
+    auto grid = g;
+    switch (i) {
+    case 0:
+      bad.corner = Always;
+      break;
+    case 1:
+      bad.movement = 4;
+      break;
+    case 2:
+      bad.beta = 2.1;
+      break;
+    case 3:
+      bad.beta = .9;
+      break;
+    case 4:
+      grid.cells[3] = 2;
+      break;
+    case 5:
+      bad.heuristic = Manhattan;
+      break;
+    case 6:
+      grid.stops = {30};
+      break;
+    }
+    REQUIRE(search(grid, bad).status == IncompatibleConfig);
+  }
+}

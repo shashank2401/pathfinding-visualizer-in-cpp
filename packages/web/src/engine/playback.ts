@@ -60,6 +60,10 @@ export class KeyframeCache {
   apply(i: number) {
     const id = this.cell(i),
       type = this.type(i);
+    if (type === 4) {
+      if (!this.state[id]) this.state[id] = 6;
+      return id;
+    }
     let state = type < 2 ? 1 : type === 2 ? 2 : 3;
     if (type !== 3 && this.view.getUint8(i * 16 + 5) & 1) state += 3;
     this.state[id] = state;

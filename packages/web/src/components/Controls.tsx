@@ -34,6 +34,7 @@ export const algorithms = [
   "Weighted A*",
   "Bidirectional BFS",
   "Bidirectional Dijkstra",
+  "Jump Point Search",
 ];
 export const heuristics = [
   "Octile",
@@ -122,6 +123,8 @@ export function Numeric({
   );
 }
 export function reasonText(reason: number, c: Config) {
+  if (reason === 6 && c[0] === 8)
+    return "JPS requires weight 1, a single goal, no waypoints, 8-way moves, no corner cutting and diagonal cost between α and 2α. Use Octile or admissible Euclidean.";
   return (
     [
       "Guaranteed optimal",
@@ -157,6 +160,7 @@ export function Algorithm({
   function set(i: number, v: number) {
     const next: Config = [...c];
     next[i] = v;
+    if (i === 0 && v === 8) next[1] = 0;
     if (i === 0) next[7] = v === 5 ? 2 : 1;
     onChange(next);
   }
@@ -168,11 +172,11 @@ export function Algorithm({
         value={c[0]}
         onChange={(v) => set(0, v)}
       />
-      {c[0] >= 3 && c[0] <= 5 && (
+      {((c[0] >= 3 && c[0] <= 5) || c[0] === 8) && (
         <Choice
           label="Heuristic"
           value={c[1]}
-          options={heuristics}
+          options={c[0] === 8 ? heuristics.slice(0, 2) : heuristics}
           onChange={(v) => set(1, v)}
         />
       )}
@@ -471,6 +475,7 @@ export function Inspector({ pane = 0 }: { pane?: number }) {
                   "Path",
                   "Reverse frontier",
                   "Reverse visited",
+                  "Jump ray",
                 ][t?.state[i] ?? 0]
               : "Wall"}{" "}
             · Weight {g.cells[i]}
@@ -485,7 +490,7 @@ export function Inspector({ pane = 0 }: { pane?: number }) {
                 : undefined,
             )}
           </div>
-          {config[0] >= 6 && (
+          {[6, 7].includes(config[0]) && (
             <p>Blue from start · Purple from goal · Ring at meeting point</p>
           )}
           {v && (
@@ -531,6 +536,8 @@ export function Results() {
   );
 }
 export function Settings() {
+  const live = useLab((s) => s.live),
+    large = useLab((s) => s.grid.width > 100 || s.grid.height > 100);
   const config = useLab((s) => s.config),
     reason = useLab((s) => s.reason);
   return (
@@ -548,6 +555,18 @@ export function Settings() {
       </section>
       <Movement />
       <Generate />
+      <section className="live">
+        <label>
+          <input
+            type="checkbox"
+            checked={live && !large}
+            disabled={large}
+            onChange={() => update({ live: !live })}
+          />
+          Live endpoint search
+        </label>
+        {large && <p>Available on grids up to 100 × 100.</p>}
+      </section>
       <Stops />
       <Teaching />
     </>
@@ -560,7 +579,7 @@ function Teaching() {
     labels = useLab((s) => s.labels);
   const t = usePlayback().traces[0];
   const step = t?.line() ?? 0;
-  const bi = c[0] >= 6;
+  const bi = [6, 7].includes(c[0]);
   const lines = [
     bi ? "Seed both frontiers" : "Insert start with cost 0",
     [
@@ -572,10 +591,12 @@ function Teaching() {
       "Expand minimum g + w·h",
       "Expand smaller side by layer",
       "Expand lower queue minimum",
+      "Expand minimum g + h jump point",
     ][c[0]],
     "Set parent and add neighbor",
     "Update cheaper arrival",
     bi ? "Join paths at meeting point" : "Trace and display route",
+    ...(c[0] === 8 ? ["Scan ray to next jump point"] : []),
   ];
   return (
     <section className="teaching">
@@ -599,7 +620,7 @@ function Teaching() {
           Cell costs and parent arrows
         </label>
         <p>Zoom to at least 36 pixels per cell for g, h and f.</p>
-        {!ordered && c[0] >= 3 && c[0] <= 5 && (
+        {!ordered && ((c[0] >= 3 && c[0] <= 5) || c[0] === 8) && (
           <>
             <label>
               <input

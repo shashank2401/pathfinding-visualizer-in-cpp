@@ -142,3 +142,32 @@ test("route parity preserves leg costs, nearest target and blocked combinations"
   }
   e.close();
 });
+test("jump rays preserve native costs and adjacent path cells across Wasm", async () => {
+  const e = await boot();
+  for (let i = 0; i < 42; i++) {
+    const req = scenario(11 + i, [
+      8,
+      0,
+      8,
+      0,
+      1,
+      1,
+      [1, Math.SQRT2, 2][i % 3]!,
+      1,
+    ]);
+    const generator: Generator = [
+      [0, 1, 2, 4, 5, 6][i % 6]!,
+      String(i),
+      24,
+      0,
+      false,
+      true,
+    ];
+    req.grid.cells = e.generate(req, generator);
+    const { path, events, ...metrics } = e.run(req);
+    expect({ ...metrics, path: [...path] }).toEqual(native(req));
+    expect(metrics.status).toBe(0);
+    expect(events.byteLength).toBe(metrics.count * 16);
+  }
+  e.close();
+}, 30000);

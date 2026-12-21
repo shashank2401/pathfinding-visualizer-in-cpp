@@ -1470,3 +1470,9 @@ h3 {
   color: var(--blue);
   border-radius: 6px;
 }
+.live label {
+  justify-content: start;
+}
+.live {
+  padding-block: 10px;
+}

@@ -1,5 +1,6 @@
 #include "pf/search.hpp"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <queue>
@@ -22,7 +23,15 @@ Status validate(const Grid &g, const SearchConfig &c) {
         std::find(g.stops.begin(), i, *i) != i)
       return InvalidGrid;
   }
-  if (c.algorithm < BFS || c.algorithm > BiDijkstra || c.heuristic < Octile ||
+  if (c.algorithm == JPS &&
+      (c.movement != 8 || c.corner != Never || !g.stops.empty() ||
+       c.beta < c.alpha || c.beta > 2 * c.alpha ||
+       (c.heuristic != Octile &&
+        (c.heuristic != Euclidean || c.beta < std::numbers::sqrt2 * c.alpha)) ||
+       std::any_of(g.cells.begin(), g.cells.end(),
+                   [](auto v) { return v > 1; })))
+    return IncompatibleConfig;
+  if (c.algorithm < BFS || c.algorithm > JPS || c.heuristic < Octile ||
       c.heuristic > Zero || c.tie < None || c.tie > CrossProduct ||
       !(c.weight >= 1 && c.weight <= 5) ||
       (c.movement != 4 && c.movement != 8) || c.corner < 0 ||
@@ -86,6 +95,46 @@ static uint16_t lineFor(EventType type, Index parent) {
     return 4;
   return parent == none ? 1 : 3;
 }
+// Iterative JPS+ sweep for strict no-corner-cutting. Process each ray
+// back-to-front, then let diagonal rays consult the two axial sweeps.
+using Rays = std::array<Index, 8>;
+static std::vector<Rays> buildRays(const Grid &g) {
+  int w = g.width, h = g.height, n = w * h;
+  auto free = [&](int x, int y) {
+    return x >= 0 && x < w && y >= 0 && y < h && g.cells[y * w + x];
+  };
+  std::vector<Rays> rays(n);
+  for (auto &r : rays)
+    r.fill(none);
+  constexpr int dx[] = {0, 1, 0, -1, 1, 1, -1, -1},
+                dy[] = {-1, 0, 1, 0, -1, 1, 1, -1};
+  for (int d = 0; d < 8; ++d) {
+    int a = dx[d], b = dy[d], stride = a + b * w;
+    for (int k = 0; k < n; k++) {
+      int u = stride > 0 ? n - 1 - k : k;
+      int x = u % w, y = u / w;
+      if (!g.cells[u] || !free(x + a, y + b))
+        continue;
+      const Index v = u + stride;
+      bool jump = v == g.goal;
+      if (a && b) {
+        if (!free(x + a, y) || !free(x, y + b))
+          continue;
+        jump |=
+            rays[v][a > 0 ? 1 : 3] != none || rays[v][b > 0 ? 2 : 0] != none;
+      } else {
+        for (int sign : {-1, 1}) {
+          int sx = x + sign * b, sy = y + sign * a;
+          // A newly opened side passage forces a turn at v.
+          jump |= !free(sx, sy) && free(sx + a, sy + b);
+        }
+      }
+      rays[u][d] = jump ? v : rays[v][d];
+    }
+  }
+  return rays;
+}
+
 template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
   Result r;
   r.status = validate(g, c);
@@ -93,6 +142,7 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
     return r;
   r.optimality = evaluateOptimality(g, c);
   auto n = g.cells.size();
+  const auto rays = c.algorithm == JPS ? buildRays(g) : std::vector<Rays>{};
   int w = g.width, tx = g.goal % w, ty = g.goal / w, sx = g.start % w,
       sy = g.start / w;
   int minimum = 255;
@@ -126,7 +176,8 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
     return value;
   };
   if constexpr (Record) {
-    if (c.algorithm >= AStar && c.algorithm <= Weighted) {
+    if ((c.algorithm >= AStar && c.algorithm <= Weighted) ||
+        c.algorithm == JPS) {
       r.estimates.reserve(n);
       for (Index i = 0; i < n; ++i)
         r.estimates.push_back(g.cells[i] ? float(heuristic(i)) : 0);
@@ -148,8 +199,8 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
       }
       int dir = 0;
       if (parent[v] != none)
-        dir = 5 + (int(parent[v]) % w - int(v) % w) +
-              3 * (int(parent[v]) / w - int(v) / w);
+        dir = 5 + std::clamp(int(parent[v]) % w - int(v) % w, -1, 1) +
+              3 * std::clamp(int(parent[v]) / w - int(v) / w, -1, 1);
       r.events.push_back({v, type, uint8_t(dir << 1), lineFor(type, parent[v]),
                           float(dist[v]), float(heuristic(v))});
     }
@@ -221,6 +272,21 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
           break;
       }
       std::reverse(r.path.begin(), r.path.end());
+      if (c.algorithm == JPS) {
+        auto points = std::move(r.path);
+        r.path.clear();
+        r.path.push_back(g.start);
+        for (Index point : points) {
+          int u = r.path.back(), target = point;
+          const int step = std::clamp(target % w - u % w, -1, 1) +
+                           w * std::clamp(target / w - u / w, -1, 1);
+          while (u != target) {
+            parent[u + step] = u;
+            u += step;
+            r.path.push_back(u);
+          }
+        }
+      }
       // Recompute on the final chain in case an inadmissible search reopened an
       // ancestor.
       Index prev = g.start;
@@ -229,10 +295,37 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
           r.cost +=
               (prev % w != v % w && prev / w != v / w ? c.beta : c.alpha) *
               g.cells[v];
+        if (c.algorithm == JPS)
+          dist[v] = r.cost;
         prev = v;
         emit(v, PathNode);
       }
       break;
+    }
+    if (c.algorithm == JPS) {
+      for (Index v : rays[u]) {
+        if (v == none || closed[v])
+          continue;
+        int dx = int(v) % w - int(u) % w, dy = int(v) / w - int(u) / w;
+        int length = std::max(std::abs(dx), std::abs(dy));
+        const double step = dx && dy ? c.beta : c.alpha;
+        if (dist[u] + step * length >= dist[v])
+          continue;
+        if constexpr (Record) {
+          int stride = (dx + dy * w) / length;
+          for (int j = 1; j < length; j++) {
+            if (r.events.size() >= std::min(1000000u, c.maxEvents)) {
+              r.truncated = true;
+              break;
+            }
+            Index cell = u + j * stride;
+            r.events.push_back({cell, JumpRay, 0, 6, float(dist[u] + j * step),
+                                float(heuristic(cell))});
+          }
+        }
+        push(v, u, dist[u] + step * length);
+      }
+      continue;
     }
     neighbors(g, c, u, [&](Index v, double cost) {
       if (closed[v] && c.algorithm != AStar)

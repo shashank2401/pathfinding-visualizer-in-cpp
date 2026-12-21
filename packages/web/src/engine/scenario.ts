@@ -3,7 +3,7 @@ import { fit, history, read, update } from "./editor";
 const int = (max: number, min = 0) => z.number().int().min(min).max(max);
 const cost = z.number().positive().max(1e20);
 const config = z.tuple([
-  int(7),
+  int(8),
   int(4),
   z.union([z.literal(4), z.literal(8)]),
   int(2),

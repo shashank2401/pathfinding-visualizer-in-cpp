@@ -71,8 +71,8 @@ function paintLayers(
   const wall = dark ? "#cbd5e1" : "#1e293b",
     floor = dark ? "#161d27" : "white";
   const colors = dark
-    ? ["", "#0284c7", "#164e63", "#34d399", "#a78bfa", "#59448c"]
-    : ["", "#38bdf8", "#bae6fd", "#6ee7b7", "#a78bfa", "#ddd6fe"];
+    ? ["", "#0284c7", "#164e63", "#34d399", "#a78bfa", "#59448c", "#b45309"]
+    : ["", "#38bdf8", "#bae6fd", "#6ee7b7", "#a78bfa", "#ddd6fe", "#fed7aa"];
   const X = (i: number) => x + (i % g.width) * s,
     Y = (i: number) => y + Math.floor(i / g.width) * s;
   const gap = s >= 6 ? 1 / d : 0;

@@ -107,7 +107,15 @@ function Lab() {
           label="Map type"
           value={suite.kind}
           options={mapNames}
-          onChange={(kind) => change({ kind })}
+          onChange={(kind) =>
+            change({
+              kind,
+              algorithms:
+                kind === 3
+                  ? suite.algorithms.filter((i) => presets[i]![1] !== 8)
+                  : suite.algorithms,
+            })
+          }
         />
         <Numeric
           label="Base seed"
@@ -141,6 +149,7 @@ function Lab() {
           <label key={name}>
             <input
               type="checkbox"
+              disabled={suite.kind === 3 && presets[i]![1] === 8}
               checked={suite.algorithms.includes(i)}
               onChange={() => toggle("algorithms", i)}
             />

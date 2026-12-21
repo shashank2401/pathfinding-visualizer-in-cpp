@@ -72,6 +72,10 @@ const guide = [
     "Bidirectional Dijkstra searches from both endpoints and preserves forward edge costs in reverse. It waits until the two queue minima cannot beat the best connection. Use it for minimum cost on weighted terrain when both endpoints are known.",
     "O((V + E) log V)",
   ],
+  [
+    "Jump Point Search skips equivalent moves on uniform 8-way maps. It uses precomputed rays to reach goals and forced turns, then restores every step. It is optimal with strict corners and supported movement costs. Avoid weighted terrain.",
+    "O(V log V) with eight linear sweeps",
+  ],
 ] as const;
 export function experiment(i: number) {
   const grid = blank(20, 13),
