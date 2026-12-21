@@ -13,13 +13,15 @@ Work exclusively on `v2-development`. The original SFML files and `main` remain 
 
 Two synchronized Workers share the editor and viewport. Compare includes separate movement rules, metrics and explanations. Learn has eight experiments. Preferences, a local scenario library, validated v1 JSON, compressed fragment links, PNG and metrics exports work client-side. README covers setup and the manual, branch-guarded Pages workflow.
 
-Local verification used Clang 19 ASan/UBSan, release CLI, Emscripten 5.0.1, Node 22 and the production Pages subpath. Native tests passed including 1,000 differential grids. ESLint, Prettier, strict TypeScript, nine Vitest tests (50 parity scenarios, growth, 1,000 repeats, history, scrub, axe, serialization and cancellation), production build, asset checks and actionlint passed. System Chromium passed 12 Playwright checks including axe and screenshots at 1440×900 and 390×844. WebKitGTK passed eight WebDriver flows (447px minimum window). The bundled Playwright browser downloads are blocked locally. Use hosted Verify v2 for the mandatory three-browser gate before M4.
+Local verification used Clang 19 ASan/UBSan, release CLI, Emscripten 5.0.1, Node 22 and the production Pages subpath. Native tests passed including 1,000 differential grids. ESLint, Prettier, strict TypeScript, nine Vitest tests (50 parity scenarios, growth, 1,000 repeats, history, scrub, axe, serialization and cancellation), production build, asset checks and actionlint passed. System Chromium passed 13 Playwright checks including axe and screenshots at 1440×900 and 390×844. Stock Firefox ESR via Playwright BiDi passed the initial 11 functional checks. WebKitGTK passed eight WebDriver flows (447px minimum window). The bundled Playwright browser downloads are blocked locally. Use hosted Verify v2 for the mandatory three-browser gate before M4.
+
+At 320×640 and 667×375 the original table could collapse both grids. Compact screens now open a transposed metrics dialog and keep a minimum board height. Chromium and WebKitGTK checks covered both orientations. Short windows scroll vertically.
 
 ### Local measurements
 
 - Worker and Wasm combined gzip size was 14,050 bytes. Warm-up plus seven compute samples for seed 42 gave median native / Node Wasm times of 0.354 / 0.317 ms for the 100² maze and 20.865 / 15.294 ms for 256² terrain.
 - Chromium sampled 60.6 FPS on 100² Explore, 61.1 on 100² Compare and 58.9 on 256² Explore over 1.5 seconds each. No observed long tasks. Worker boot took 7.4–10.7 ms. The 100² comparison sample had 14.5 MB of used page JS heap and two 16 MiB Wasm heaps. This excludes Worker JS and does not measure peak memory.
-- Mean 200k-event seek took 0.049 ms. Copy plus handoff took 1.7–7.5 ms for 694–142,794 events. The 5 ms target was exceeded on one run and 200k transfer remains unverified. These are local observations, not guarantees.
+- Mean 200k-event seek took 0.049 ms. Copy plus handoff took 1.7–7.5 ms for 694–142,794 events. A separate Chromium test copied a synthetic 3.2 MB payload (200k events) from WebAssembly.Memory and transferred the buffer from a Worker. The median was 10.7 ms and p95 was 30 ms across 31 samples under concurrent build load, above the 5 ms target. These are local observations, not guarantees.
 
 ### Decisions and next steps
 

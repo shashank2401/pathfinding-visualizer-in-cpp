@@ -126,7 +126,11 @@ function explain(a: Run, b: Run, ca: Config, cb: Config) {
         : "B costs " +
           fmt(Math.abs(b.cost - a.cost)) +
           (b.cost > a.cost ? " more." : " less.")
-      : "At least one goal is unreachable.";
+      : a.path.length
+        ? "Only A reached the goal."
+        : b.path.length
+          ? "Only B reached the goal."
+          : "Neither pane found a path.";
   return (
     why +
     " " +
@@ -147,7 +151,7 @@ function explain(a: Run, b: Run, ca: Config, cb: Config) {
           : " Neither configuration guarantees optimality.")
   );
 }
-function Table() {
+function Table({ compact = false }: { compact?: boolean }) {
   const ca = useLab((s) => s.other),
     cb = useLab((s) => s.config);
   const [a, b] = player.traces.map((t) => t.run);
@@ -159,51 +163,59 @@ function Table() {
         ? b.cost
         : undefined
     : undefined;
+  const headers = [
+    "Pane",
+    "Found",
+    "Path cost",
+    "Steps",
+    "Expanded",
+    "Discovered",
+    "Peak frontier",
+    "Median ms",
+    "IQR ms",
+    "Guaranteed",
+    "Cost / C*",
+    "Steps / expanded",
+  ];
+  const rows = [summary(a, ca, ref), summary(b, cb, ref)].map((v, i) => [
+    (i ? "B" : "A") + " · " + v.algorithm,
+    v.found ? "Yes" : "No",
+    ...[
+      v.cost,
+      v.steps,
+      v.expanded,
+      v.discovered,
+      v.peak,
+      v.medianMs,
+      v.iqrMs,
+    ].map((n) => fmt(n ?? undefined)),
+    v.guaranteedOptimal ? "Yes" : "No",
+    fmt(v.ratio ?? undefined),
+    fmt(v.efficiency ?? undefined),
+  ]);
+  const [head, ...body] = compact
+    ? headers.map((label, i) => [label, ...rows.map((row) => row[i]!)])
+    : [headers, ...rows];
   return (
     <div className="comparison">
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              {[
-                "Pane",
-                "Found",
-                "Path cost",
-                "Steps",
-                "Expanded",
-                "Discovered",
-                "Peak frontier",
-                "Median ms",
-                "IQR ms",
-                "Guaranteed",
-                "Cost / C*",
-                "Steps / expanded",
-              ].map((v) => (
-                <th key={v}>{v}</th>
+              {head!.map((v, i) => (
+                <th key={i} scope="col">
+                  {v}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {[summary(a, ca, ref), summary(b, cb, ref)].map((v, i) => (
+            {body.map(([name, ...values], i) => (
               <tr key={i}>
-                <th>
-                  {i ? "B" : "A"} · {v.algorithm}
-                </th>
-                <td>{v.found ? "Yes" : "No"}</td>
-                {[
-                  v.cost,
-                  v.steps,
-                  v.expanded,
-                  v.discovered,
-                  v.peak,
-                  v.medianMs,
-                  v.iqrMs,
-                ].map((n, i) => (
-                  <td key={i}>{fmt(n ?? undefined)}</td>
+                <th scope="row">{name}</th>
+                {values.map((v, j) => (
+                  <td key={j}>{v}</td>
                 ))}
-                <td title={v.reason}>{v.guaranteedOptimal ? "Yes" : "No"}</td>
-                <td>{fmt(v.ratio ?? undefined)}</td>
-                <td>{fmt(v.efficiency ?? undefined)}</td>
               </tr>
             ))}
           </tbody>
@@ -258,7 +270,7 @@ export function Compare() {
         <div className="under">
           <Zoom />
           <button
-            className="outline"
+            className="outline inline-metrics"
             aria-expanded={show}
             onClick={() => setShow(!show)}
             disabled={!done}
@@ -266,6 +278,22 @@ export function Compare() {
             <ChartNoAxesColumn />
             Metrics
           </button>
+          <Modal
+            label="Metrics"
+            cls="outline compact-metrics"
+            button={
+              <>
+                <ChartNoAxesColumn />
+                Metrics
+              </>
+            }
+          >
+            {done ? (
+              <Table compact />
+            ) : (
+              <section>Finish playback to see the full comparison.</section>
+            )}
+          </Modal>
         </div>
         {show && done && <Table />}
       </main>

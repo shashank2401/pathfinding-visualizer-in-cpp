@@ -331,3 +331,27 @@ test("Bad share link preserves the map", async ({ page: p }) => {
   await button(p, "Dismiss error").click();
   await expect(p.getByRole("alert")).toHaveCount(0);
 });
+test("Compact comparisons keep both grids usable with metrics and no path", async ({
+  page: p,
+}, info) => {
+  await button(p, "Learn").click();
+  await p.getByText("Unreachable island").click();
+  await button(p, "Jump to end").click();
+  for (const [width, height] of [
+    [320, 640],
+    [667, 375],
+  ] as const) {
+    await p.setViewportSize({ width, height });
+    await expect(p.locator(".notice").first()).toContainText("No Path Found");
+    for (const board of await p.locator(".board").all()) {
+      expect((await board.boundingBox())!.height).toBeGreaterThan(90);
+    }
+    await expect(button(p, "Metrics")).toBeVisible();
+    await button(p, "Metrics").click();
+    await expect(
+      p.getByRole("dialog").getByRole("row", { name: "Found No No" }),
+    ).toBeVisible();
+    if (width === 320) await shot(p, info, "compact-metrics");
+    await button(p, "Close").click();
+  }
+});
