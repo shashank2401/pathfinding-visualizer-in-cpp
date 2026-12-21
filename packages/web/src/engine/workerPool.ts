@@ -1,46 +1,85 @@
 import { update, read, commit } from "./editor";
-import { player, KeyframeCache } from "./playback";
+import { player, KeyframeCache, type Run } from "./playback";
 import type { Config } from "../wasm/client";
-let worker: Worker;
+
+const pool: Worker[] = [];
 let id = 0;
+let results: Run[] = [];
+let retries = 0;
 export function boot() {
-  worker = new Worker(new URL("../search.worker.ts", import.meta.url), {
+  pool.forEach((w) => w.terminate());
+  pool.length = 0;
+  update({ ready: false, busy: false });
+  spawn(0);
+}
+function failed() {
+  update({
+    error:
+      "Engine interrupted. The grid is preserved. Retry to reload WebAssembly.",
+    busy: false,
+    ready: false,
+  });
+  if (++retries <= 1) boot();
+}
+function spawn(pane: number) {
+  const worker = new Worker(new URL("../search.worker.ts", import.meta.url), {
     type: "module",
   });
+  pool[pane] = worker;
   worker.onerror = (e) => {
     e.preventDefault();
-    worker.terminate();
-    update({
-      ready: false,
-      error: "Engine unavailable. Retry to reload WebAssembly.",
-      busy: false,
-    });
+    if (pool[pane] === worker) failed();
   };
   worker.onmessage = ({ data }) => {
+    if (pool[pane] !== worker) return;
+    if (data.bootError) {
+      failed();
+      return;
+    }
     if (data.ready) {
+      performance.clearMarks("engine-ready");
       performance.mark("engine-ready", { detail: data.boot });
-      update({ ready: true });
-      check();
+      if (!pane) {
+        update({ ready: true });
+        check();
+      }
       return;
     }
     if (data.id !== id) return;
-    update({ busy: false });
     if (data.error) {
-      update({ error: data.error });
+      failed();
       return;
     }
     if (data.reason !== undefined) {
-      update({ reason: data.reason });
+      update(
+        pane
+          ? { reason: data.reason }
+          : { [read().compare ? "otherReason" : "reason"]: data.reason },
+      );
       return;
     }
     const g = read().grid;
     if (data.cells) {
+      update({ busy: false });
       commit({ ...g, cells: data.cells });
       return;
     }
-    const r = data.result;
+    const r: Run = data.result;
+    const name = "worker-transfer-" + pane;
+    performance.clearMarks(name);
+    performance.mark(name, {
+      detail: {
+        events: r.count,
+        heap: data.heap,
+        copyAndHandoffMs:
+          performance.timeOrigin + performance.now() - data.sent + data.copy,
+      },
+    });
+
     if (r.status) {
+      id++;
       update({
+        busy: false,
         error:
           r.status === 5
             ? "Search expansion limit reached."
@@ -48,33 +87,53 @@ export function boot() {
       });
       return;
     }
-    player.load([new KeyframeCache(r, g.cells.length, g.goal)]);
+    results[pane] = r;
+    const count = read().compare ? 2 : 1;
+    if (results.filter(Boolean).length !== count) return;
+    retries = 0;
+    update({
+      busy: false,
+      reason: results[count - 1]!.reason,
+      otherReason: results[0]!.reason,
+    });
+    player.load(
+      results.map(
+        (result) => new KeyframeCache(result, g.cells.length, g.goal),
+      ),
+    );
     player.play();
   };
 }
-function dispatch(action: string, config: Config) {
+function dispatch(pane: number, action: string, config: Config) {
   const { grid, gen } = read();
   const cells = grid.cells.slice();
-  worker.postMessage(
-    { id: ++id, action, config, grid: { ...grid, cells }, generator: gen },
+  if (!pool[pane]) spawn(pane);
+  pool[pane]!.postMessage(
+    { id, action, config, grid: { ...grid, cells }, generator: gen },
     [cells.buffer],
   );
 }
+function send(action: string) {
+  const { config, other, compare } = read();
+  id++;
+  results = [];
+  if (compare && action !== "generate") {
+    dispatch(0, action, other);
+    dispatch(1, action, config);
+  } else dispatch(0, action, config);
+}
 export function check() {
-  if (read().ready) dispatch("check", read().config);
+  if (read().ready && !read().busy) send("check");
 }
 export function reset() {
   id++;
-  if (read().busy) {
-    worker.terminate();
-    update({ ready: false, busy: false });
-    boot();
-  }
+  if (read().busy) boot();
+  results = [];
   player.load([]);
 }
 export function run(action = "search") {
   reset();
   if (!read().ready) return;
   update({ busy: true, hint: false, error: "" });
-  dispatch(action, read().config);
+  send(action);
 }

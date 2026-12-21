@@ -129,6 +129,8 @@ class PlaybackController {
     if (this.cursor === this.total) this.seek(0);
     this.playing = true;
     this.notify();
+    let frames = 0,
+      work = 0;
     let last = performance.now(),
       fraction = 0;
     const tick = (now: number) => {
@@ -137,7 +139,15 @@ class PlaybackController {
       last = now;
       const count = this.speed > 50000 ? this.total : Math.floor(fraction);
       fraction %= 1;
-      if (count) this.seek(this.cursor + count, false, true);
+      if (count) {
+        const before = performance.now();
+        this.seek(this.cursor + count, false, true);
+        work += performance.now() - before;
+        if (++frames % 60 === 0) {
+          performance.clearMarks("playback-work");
+          performance.mark("playback-work", { detail: work / frames });
+        }
+      }
       if (this.playing) this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);

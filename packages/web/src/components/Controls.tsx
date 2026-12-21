@@ -38,7 +38,11 @@ export const heuristics = [
   "Zero",
 ];
 export const fmt = (v?: number) =>
-  v === undefined ? "—" : Number(v.toFixed(3)).toString();
+  v === undefined
+    ? "—"
+    : v > 0 && v < 0.001
+      ? v.toPrecision(3)
+      : Number(v.toFixed(3)).toString();
 export function usePlayback() {
   const [, tick] = useReducer((x) => x + 1, 0);
   useEffect(() => player.subscribe(tick), []);
@@ -192,8 +196,8 @@ export function Algorithm({
     </>
   );
 }
-export function Movement() {
-  const c = useLab((s) => s.config),
+export function Movement({ paneA = false }: { paneA?: boolean } = {}) {
+  const c = useLab((s) => (paneA ? s.other : s.config)),
     grid = useLab((s) => s.grid);
   const [custom, setCustom] = useState(false);
   const dims = [
@@ -208,7 +212,7 @@ export function Movement() {
   function set(i: number, v: number) {
     const config: Config = [...c];
     config[i] = v;
-    update({ config });
+    update(paneA ? { other: config } : { config });
   }
   function change(w: number, h: number) {
     commit(resize(read().grid, w, h));
@@ -285,7 +289,7 @@ export function Movement() {
             const config: Config = [...c];
             config[5] = costs[i]![0]!;
             config[6] = costs[i]![1]!;
-            update({ config });
+            update(paneA ? { other: config } : { config });
           }
         }}
       />
@@ -362,9 +366,23 @@ export function Generate() {
         <summary>Generator options</summary>
         <Choice
           label="Difficulty"
-          value={Math.max(0, [0, 12, 25, 40, 55].indexOf(gen[2]))}
-          options={["Open", "Sparse", "Balanced", "Dense", "Labyrinth"]}
+          value={
+            gen[0] === 1 && !gen[3]
+              ? 4
+              : gen[0] !== 0 || ![0, 12, 25, 40].includes(gen[2])
+                ? 5
+                : [0, 12, 25, 40].indexOf(gen[2])
+          }
+          options={[
+            "Open",
+            "Sparse",
+            "Balanced",
+            "Dense",
+            "Labyrinth",
+            "Custom",
+          ]}
           onChange={(v) =>
+            v < 5 &&
             set({ 0: v === 4 ? 1 : 0, 2: [0, 12, 25, 40, 55][v]!, 3: 0 })
           }
         />
@@ -420,7 +438,7 @@ export function Inspector({ pane = 0 }: { pane?: number }) {
   const g = useLab((s) => s.grid),
     pin = useLab((s) => s.pin),
     hover = useLab((s) => s.hover),
-    config = useLab((s) => s.config);
+    config = useLab((s) => (s.compare && pane === 0 ? s.other : s.config));
   const t = usePlayback().traces[pane];
   const i = pin >= 0 ? pin : hover;
   const v = t?.inspect(i);

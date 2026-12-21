@@ -1,21 +1,64 @@
+import { Files } from "./components/Files";
+import { preferences, decodeUrl, restore, message } from "./engine/scenario";
 import { createRoot } from "react-dom/client";
-import { Moon, Sun, Route, Keyboard, Compass, X } from "lucide-react";
+import {
+  Moon,
+  Sun,
+  Route,
+  Keyboard,
+  Compass,
+  X,
+  Columns2,
+  BookOpen,
+} from "lucide-react";
 import { useLab, read, update, fit, travel } from "./engine/editor";
 import { player } from "./engine/playback";
 import { boot, check, reset } from "./engine/workerPool";
 import { Dock, jump, togglePlay } from "./components/Dock";
 import { Explore, Modal, Help } from "./components/Workspace";
+import { Compare } from "./components/Compare";
+import { Learn } from "./components/Learn";
 import "./style.css";
 useLab.subscribe((s, prev) => {
   if (s.dark !== prev.dark)
     document.documentElement.classList.toggle("dark", s.dark);
   if (s.speed !== prev.speed) player.speed = s.speed;
-  if (s.revision !== prev.revision || s.config !== prev.config) {
+  if (s.percent !== prev.percent) {
+    player.percent = s.percent;
+    player.seek(player.cursor, true);
+  }
+  if (
+    s.revision !== prev.revision ||
+    s.config !== prev.config ||
+    s.other !== prev.other ||
+    s.compare !== prev.compare
+  ) {
     reset();
-    update({ reason: -1 });
+    update({ reason: -1, otherReason: -1 });
     check();
   }
 });
+const save = preferences();
+useLab.subscribe((s, prev) => {
+  if (
+    s.dark !== prev.dark ||
+    s.speed !== prev.speed ||
+    s.weight !== prev.weight ||
+    s.size !== prev.size
+  )
+    save(s);
+});
+async function fromHash() {
+  if (location.hash.startsWith("#s=")) {
+    try {
+      restore(await decodeUrl(location.hash));
+    } catch (e) {
+      update({ error: message(e) });
+    }
+  }
+}
+window.addEventListener("hashchange", fromHash);
+void fromHash();
 window.addEventListener("keydown", (e) => {
   if (
     e.defaultPrevented ||
@@ -42,7 +85,8 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 function App() {
-  const dark = useLab((s) => s.dark),
+  const compare = useLab((s) => s.compare),
+    dark = useLab((s) => s.dark),
     ready = useLab((s) => s.ready),
     error = useLab((s) => s.error),
     busy = useLab((s) => s.busy);
@@ -56,15 +100,37 @@ function App() {
           Pathfinding Lab
         </h1>
         <nav>
-          <button aria-current="page">
+          <button
+            aria-current={!compare ? "page" : undefined}
+            onClick={() => update({ compare: false, lesson: "" })}
+          >
             <Compass />
             Explore
           </button>
+          <button
+            aria-current={compare ? "page" : undefined}
+            onClick={() => update({ compare: true })}
+          >
+            <Columns2 />
+            Compare
+          </button>
+          <Modal
+            label="Learn"
+            button={
+              <>
+                <BookOpen />
+                Learn
+              </>
+            }
+          >
+            <Learn />
+          </Modal>
         </nav>
         <div className="actions">
           <span role="status" className="status">
             {busy ? "Working" : ready ? "Ready" : "Loading engine"}
           </span>
+          <Files />
           <Modal cls="desktop" label="Keyboard shortcuts" button={<Keyboard />}>
             <Help />
           </Modal>
@@ -76,9 +142,7 @@ function App() {
           </button>
         </div>
       </header>
-      <div className="workspace">
-        <Explore />
-      </div>
+      <div className="workspace">{compare ? <Compare /> : <Explore />}</div>
       <Dock />
       {error && (
         <div role="alert" className="error">

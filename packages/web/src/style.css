@@ -861,3 +861,273 @@ aside .inspector.active {
     display: none;
   }
 }
+.panes {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  gap: 18px;
+}
+.pane {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pane-title,
+.pane-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 53px;
+}
+.pane-title > b {
+  background: var(--soft);
+  color: var(--blue);
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+.pane-title select {
+  font-weight: 650;
+  min-width: 0;
+}
+.pane-title span {
+  font-size: 12px;
+  color: var(--sub);
+}
+.pane-title button {
+  margin-left: auto;
+}
+.pane-info {
+  font-size: 12px;
+  min-height: 40px;
+  color: var(--ok);
+  justify-content: space-between;
+}
+.pane-info.warn {
+  color: var(--amber);
+  background: none;
+}
+.compare .topline label {
+  flex: none;
+}
+.compare .topline select {
+  width: auto;
+}
+.compare .topline {
+  justify-content: space-between;
+}
+.compare .under {
+  min-height: 54px;
+}
+.comparison {
+  border-top: 1px solid var(--line);
+  padding: 10px 0 14px;
+  max-height: 35%;
+  overflow: auto;
+}
+.table-wrap {
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+table {
+  width: 100%;
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: right;
+}
+td,
+th {
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--line);
+}
+th:first-child {
+  text-align: left;
+}
+th {
+  font-weight: 600;
+}
+thead {
+  color: var(--sub);
+}
+td {
+  font: 12px JetBrains;
+}
+.comparison p {
+  margin-top: 12px;
+}
+.guide button {
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  padding: 12px;
+}
+.guide b {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+.lesson {
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: var(--soft);
+  color: var(--blue);
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+@media (max-width: 1023px) {
+  .compare .legend {
+    display: none;
+  }
+  .compare .topline {
+    min-height: 46px;
+  }
+  .pane-title span {
+    display: none;
+  }
+  .compare .zoom {
+    width: auto;
+  }
+  .pane-info {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+}
+@media (max-width: 700px) {
+  .panes {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .pane {
+    min-height: 0;
+    padding: 0 6px;
+  }
+  .pane-title {
+    min-height: 30px;
+    gap: 4px;
+  }
+  .pane-title select,
+  .pane-title button {
+    min-height: 28px;
+    font-size: 11px;
+  }
+  .pane-info,
+  .pane-info .mono {
+    font-size: 10px;
+    min-height: 20px;
+  }
+  .compare .zoom .mobile {
+    display: none;
+  }
+  .compare .under {
+    min-height: 45px;
+  }
+  .compare .notice {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .comparison {
+    max-height: 26%;
+    padding-top: 4px;
+  }
+  .comparison p {
+    margin-top: 4px;
+    font-size: 11px;
+  }
+  .comparison td,
+  .comparison th {
+    padding: 4px;
+    font-size: 10px;
+  }
+  .lesson {
+    max-height: 40px;
+    overflow: auto;
+    padding: 4px 6px;
+    font-size: 11px;
+    margin-bottom: 4px;
+  }
+}
+.saved button:first-child {
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex: 1;
+  justify-content: flex-start;
+}
+.sheet input[type="file"] {
+  font-size: 11px;
+  padding: 8px;
+}
+.sheet [role="status"] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1160px) {
+  .actions button span {
+    display: none;
+  }
+  header {
+    gap: 10px;
+  }
+}
+@media (max-width: 700px) {
+  .actions {
+    gap: 4px;
+  }
+  .status {
+    padding: 0 4px;
+  }
+  .actions button {
+    padding: 0 5px;
+  }
+  .actions .outline {
+    border: none;
+  }
+}
+@media (max-width: 375px) {
+  .status {
+    font-size: 0;
+    gap: 0;
+  }
+  .status:before {
+    width: 6px;
+    height: 6px;
+  }
+  header {
+    padding-inline: 6px;
+  }
+}
+.pane .inspector {
+  padding: 4px 0;
+  gap: 2px;
+  position: absolute;
+  z-index: 3;
+  background: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  padding: 6px 10px;
+  top: 45px;
+  left: 8px;
+  max-width: 95%;
+}
+.pane {
+  position: relative;
+}
+.pane .inspector h2 {
+  font-size: 12px;
+}
+.pane .inspector button {
+  min-height: 24px;
+}

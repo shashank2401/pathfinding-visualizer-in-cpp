@@ -169,6 +169,7 @@ export function Board({ pane = 0 }: { pane?: number }) {
       }}
       onPointerLeave={() => update({ hover: -1 })}
       onKeyDown={(e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key.toLowerCase(),
           w = grid.width;
         const i = read().hover < 0 ? grid.start : read().hover;

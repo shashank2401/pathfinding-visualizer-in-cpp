@@ -145,3 +145,189 @@ test("8 • Mobile and keyboard controls", async ({ page: p }, info) => {
   await shot(p, info, "mobile-settings");
   await axe(p);
 });
+test("5 • Compare optimal searches and synchronize by percent", async ({
+  page: p,
+}, info) => {
+  await button(p, "Compare").click();
+  await button(p, "Run search").click();
+  await button(p, "Pause").click();
+  await p.getByLabel("Sync", { exact: true }).selectOption("1");
+  await p.getByLabel("Timeline").click();
+  await button(p, "Jump to end").click();
+  const rows = p.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  const values = await rows.evaluateAll((rows) =>
+    rows.map((r) =>
+      Array.from(r.querySelectorAll("td"), (el) => el.textContent),
+    ),
+  );
+  expect(values[0]![1]).toEqual(values[1]![1]);
+  expect(Number(values[1]![3])).toBeLessThanOrEqual(Number(values[0]![3]));
+  await shot(p, info, "compare");
+  await axe(p);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await shot(p, info, "compare-mobile");
+  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});
+const gridBytes = (p: Page) =>
+  p
+    .locator("canvas[data-layer=terrain]")
+    .first()
+    .evaluate((el: HTMLCanvasElement) => {
+      // Compare every terrain cell independent of scrollbar widths and PNG encoders.
+      const { width, height } = el,
+        unit = Math.min(width / 40, height / 25);
+      const pixels = el
+        .getContext("2d")!
+        .getImageData(0, 0, width, height).data;
+      return Array.from({ length: 1000 }, (_, i) => {
+        const x = Math.floor(width / 2 + ((i % 40) - 19.5) * unit);
+        const y = Math.floor(height / 2 + (Math.floor(i / 40) - 12) * unit);
+        return pixels[(y * width + x) * 4]! < 128 ? "#" : ".";
+      }).join("");
+    });
+test("6 • Seeded maze share round trip in clean context", async ({
+  page: p,
+  browser,
+}, info) => {
+  await p.getByLabel("Map type", { exact: true }).selectOption("1");
+  await button(p, "Generate map").click();
+  await expect(button(p, "Undo")).toBeEnabled();
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  const cost = await p.locator(".metrics strong").first().innerText();
+  expect(+cost).toBeGreaterThan(0);
+  await shot(p, info, "maze");
+  await button(p, "Share").click();
+  const link = p.getByRole("textbox", { name: "Scenario link" });
+  await expect(link).toBeVisible();
+  const url = await link.inputValue();
+  expect(url).toContain("#s=v1.");
+  const other = await browser.newPage({ viewport: p.viewportSize()! });
+  try {
+    await other.goto(url);
+    await expect(other.getByLabel("Map type", { exact: true })).toHaveValue(
+      "1",
+    );
+    await button(other, "Run search").click();
+    await button(other, "Jump to end").click();
+    await expect(other.locator(".metrics strong").first()).toHaveText(cost);
+    expect((await gridBytes(other)) === (await gridBytes(p))).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+test("7 • Export, restore, save and handle invalid files", async ({
+  page: p,
+}, info) => {
+  await drag(p, 15, 5, 15, 20);
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  const original = await gridBytes(p);
+  await button(p, "Scenarios").click();
+  await p.getByLabel("Scenario name").fill("Demo");
+  await button(p, "Save scenario").click();
+  await expect(button(p, "Demo")).toBeVisible();
+  const download = async (name: string) => {
+    // Stock Firefox via BiDi writes real files but lacks Playwright download events.
+    if (info.project.name === "esr" && process.env.PF_DOWNLOADS) {
+      const { readdir, stat } = await import("node:fs/promises");
+      const dir = process.env.PF_DOWNLOADS;
+      const existing = await readdir(dir);
+      await button(p, name).click();
+      let path = "";
+      await expect
+        .poll(async () => {
+          const file = (await readdir(dir)).find(
+            (f) => !existing.includes(f) && /\.(png|json)$/.test(f),
+          );
+          if (!file) return 0;
+          path = dir + "/" + file;
+          return (await stat(path)).size;
+        })
+        .toBeGreaterThan(0);
+      return path;
+    }
+    const event = p.waitForEvent("download");
+    await button(p, name).click();
+    const d = await event;
+    const file = info.outputPath(d.suggestedFilename());
+    await d.saveAs(file);
+    return file;
+  };
+  const { readFile } = await import("node:fs/promises");
+  const scenario = await download("Export JSON");
+  const png = await readFile(await download("Export PNG"));
+  expect(png.subarray(1, 4).toString()).toBe("PNG");
+  expect(png.readUInt32BE(16)).toBeGreaterThan(1200);
+  expect(
+    JSON.parse(await readFile(await download("Export metrics"), "utf8")).runs[0]
+      .cost,
+  ).toBeGreaterThan(0);
+  await button(p, "Close").click();
+  await button(p, "Clear").click();
+  expect((await gridBytes(p)) === original).toBe(false);
+  await button(p, "Scenarios").click();
+  const file = p.locator("input[type=file]");
+  await file.setInputFiles(scenario);
+  await expect(p.getByText("Scenario imported")).toBeVisible();
+  await file.setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"schemaVersion":2}'),
+  });
+  await expect(p.getByText(/Invalid scenario/)).toBeVisible();
+  expect((await gridBytes(p)) === original).toBe(true);
+  await shot(p, info, "library");
+  await p.reload();
+  await button(p, "Scenarios").click();
+  await button(p, "Demo").click();
+  expect((await gridBytes(p)) === original).toBe(true);
+});
+test("Learn launches a genuine counterexample", async ({ page: p }, info) => {
+  await button(p, "Learn").click();
+  await shot(p, info, "learn");
+  await axe(p);
+  await p.getByText("When Manhattan overestimates").click();
+  await button(p, "Jump to end").click();
+  const cells = p.locator("tbody tr td:nth-child(3)");
+  await expect(cells).toHaveText(["18.657", "19.243"]);
+  await shot(p, info, "lesson");
+});
+test("Edit weights, change custom costs, resize and undo", async ({
+  page: p,
+}, info) => {
+  await button(p, "Weight").click();
+  await button(p, "3×3").click();
+  await button(p, "Close brush").click();
+  await drag(p, 9, 11, 28, 11);
+  await p.getByLabel("Algorithm", { exact: true }).selectOption("0");
+  await expect(p.getByText(/Minimum hops only/)).toBeVisible();
+  await p.getByLabel("Algorithm", { exact: true }).selectOption("3");
+  await p.getByLabel("Step costs", { exact: true }).selectOption("3");
+  const beta = p.getByLabel("Diagonal β");
+  await beta.fill("0.7");
+  await beta.press("Enter");
+  await expect(p.getByText(/Octile can overestimate/)).toBeVisible();
+  await shot(p, info, "custom");
+  await p.getByLabel("Grid size", { exact: true }).selectOption("0");
+  await expect(p.locator(".topline>.mono")).toContainText("20 × 20");
+  await button(p, "Undo").click();
+  await expect(p.locator(".topline>.mono")).toContainText("40 × 25");
+  await button(p, "Zoom in").click();
+  await expect(p.getByText("125%")).toBeVisible();
+  await button(p, "Fit").click();
+  await expect(p.getByText("100%")).toBeVisible();
+});
+test("Bad share link preserves the map", async ({ page: p }) => {
+  const before = await gridBytes(p);
+  await p.evaluate(() => {
+    location.hash = "s=v1.ABCD";
+  });
+  await expect(p.getByRole("alert")).toBeVisible();
+  expect((await gridBytes(p)) === before).toBe(true);
+  await button(p, "Dismiss error").click();
+  await expect(p.getByRole("alert")).toHaveCount(0);
+});

@@ -1,4 +1,4 @@
-import { clamp, read } from "./editor";
+import { clamp, read, useLab } from "./editor";
 import { player, type KeyframeCache } from "./playback";
 export function layout(el: HTMLElement) {
   const { grid: g, view: v } = read();
@@ -33,13 +33,36 @@ export function renderer(el: HTMLElement, pane: number) {
   const layers = Array.from(el.querySelectorAll("canvas")).map((c) =>
     c.getContext("2d")!,
   );
+  const { draw, hover } = paintLayers(el, layers, devicePixelRatio);
+  player.painters.set(pane, draw);
+  draw(player.traces[pane], -1);
+  hover();
+  const unsub = subscribeHover(hover);
+  return () => {
+    unsub();
+    player.painters.delete(pane);
+  };
+}
+
+export function exportLayers(el: HTMLElement, pane: number, scale: number) {
+  const layers = Array.from({ length: 3 }, () =>
+    document.createElement("canvas").getContext("2d")!,
+  );
+  paintLayers(el, layers, scale).draw(player.traces[pane], -1);
+  return layers.map((ctx) => ctx.canvas);
+}
+function paintLayers(
+  el: HTMLElement,
+  layers: CanvasRenderingContext2D[],
+  d: number,
+) {
   const base = layers[0]!,
     search = layers[1]!,
     path = layers[2]!,
     overlay = layers[3]!;
   const { grid: g, dark } = read();
   const { s, x, y, w, h } = layout(el);
-  const d = devicePixelRatio;
+
   for (const c of layers) {
     c.canvas.width = Math.round(w * d);
     c.canvas.height = Math.round(h * d);
@@ -159,9 +182,12 @@ export function renderer(el: HTMLElement, pane: number) {
         t.state.forEach((v, i) => {
           if (
             v &&
-            [i - 1, i + 1, i - g.width, i + g.width].some(
-              (j) => g.cells[j] === 0,
-            )
+            [
+              i % g.width ? i - 1 : -1,
+              (i + 1) % g.width ? i + 1 : -1,
+              i - g.width,
+              i + g.width,
+            ].some((j) => g.cells[j] === 0)
           )
             path.strokeRect(X(i) + 1, Y(i) + 1, s - 2, s - 2);
         });
@@ -188,16 +214,8 @@ export function renderer(el: HTMLElement, pane: number) {
         );
       }
   }
-  player.painters.set(pane, draw);
-  draw(player.traces[pane], -1);
-  hover();
-  const unsub = subscribeHover(hover);
-  return () => {
-    unsub();
-    player.painters.delete(pane);
-  };
+  return { draw, hover };
 }
-import { useLab } from "./editor";
 function subscribeHover(fn: () => void) {
   return useLab.subscribe((s, prev) => {
     if (

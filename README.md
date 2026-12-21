@@ -1,4 +1,66 @@
-# Pathfinding Visualizer
+# Pathfinding Lab 2.0
+
+Explore pathfinding on editable grids, compare two algorithms on the same terrain, and try eight guided experiments. The web app runs entirely in the browser. Web Workers run the C++20 engine compiled to WebAssembly. No accounts, server, tracking, or external fonts are required.
+
+## Try a search
+
+Draw walls, drag the green S and red G, and choose **Run search**. Use **Weight** for terrain costs, or right-click to erase. Select Wall or Erase twice to change brush size. Generate a map from a numeric seed, experiment with custom step costs, and scrub the timeline. **Inspect** pins the current cell's values.
+
+**Compare** shares edits, zoom and pan. Set each pane's algorithm, heuristic and movement rules with its settings button. Synchronize by event count or percentage. Cost ratios require an optimal reference and matching movement rules. A step charges the destination's weight times the movement cost. BFS minimizes hops. Only the C++ engine classifies optimality. Compute time excludes tracing and rendering and uses the median of seven timed batches after warm-up. Small times are sensitive to browser clock precision and CPU contention.
+
+**Learn** opens interactive counterexamples and a guide. **Scenarios** stores up to 50 named maps locally and imports or exports v1 JSON up to 2 MiB. Sites can lose this data if browser storage is cleared. Export PNG at the displayed position or export metrics after playback finishes. **Share** puts the map and both configurations in a compressed URL fragment. Use JSON for links longer than 4,000 characters.
+
+## Controls
+
+| Action | Keyboard or pointer |
+| --- | --- |
+| Paint, move endpoints, pin | Focus grid, arrows, Enter or Space, S or G, I |
+| Erase | Delete on grid or right-click |
+| Step / jump | Outside grid, Left or Right / Home or End |
+| Play or pause | Space outside grid and controls |
+| Pan or zoom | Pan tool, middle drag, wheel or pinch |
+| Fit / unpin | F or 0 / Escape |
+| Undo / redo | Ctrl or Cmd + Z / Ctrl or Cmd + Shift + Z |
+
+## Build and verify
+
+Use Linux, CMake 3.24+, Ninja, Clang with ASan/UBSan, GCC with C++20, Python 3, Git, Node 22.12+ and npm. The first build needs package access. Setup installs Emscripten 5.0.1, locked web dependencies and Playwright browsers. Install Playwright system dependencies if needed on a fresh runner.
+
+```sh
+git switch v2-development
+./scripts/setup-cloud-env.sh
+source ~/.emsdk/emsdk_env.sh
+cmake --preset native-asan
+cmake --build --preset native-asan
+ctest --preset native-asan --output-on-failure
+cmake --preset native-release
+cmake --build --preset native-release --target pf_cli
+./scripts/build-wasm.sh
+cd packages/web
+npm run lint
+npm run test:ci
+VITE_BASE_PATH=/pathfinding-visualizer-in-cpp/ npm run build
+node ../../scripts/verify-dist.mjs
+npm run test:e2e
+```
+
+The production build runs strict TypeScript checks. The parity suite looks for the release CLI at the preset location or uses `PF_CLI_PATH`. For local development use `npm run dev` from `packages/web` and visit `/pathfinding-visualizer-in-cpp/`. Rebuild Wasm after C++ changes. The distribution is `packages/web/dist`. Serve over HTTP with the correct base path and `application/wasm` MIME type.
+
+Native CLI input is a single JSON object on stdin. `width`, `height`, `start`, `goal` and `cells` use row-major indices and uncompressed terrain bytes. `config` is an array of algorithm, heuristic, direction count, corner policy, tie-break, straight cost, diagonal cost and heuristic weight. See [the C++ enums](packages/core/include/pf/search.hpp) and [parity examples](packages/web/tests/unit/parity.test.ts). Use `benchmark: true` for median and IQR or `mapOnly: true` with `generator` for a deterministic map.
+
+## Manual GitHub Pages deployment
+
+1. Review [implementation status](IMPLEMENTATION_STATUS.md) and the green verification run for the commit. Approve release separately.
+2. GitHub requires the manual workflow to exist on the default branch for dispatch. If it is absent there, an owner must first make `v2-development` the default branch or arrange separate approval to register the workflow on the default branch. Pushing this development branch does not change the default.
+3. Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. In **Settings → Environments → github-pages**, allow deployments from `v2-development`.
+4. In **Actions → Deploy v2 to GitHub Pages → Run workflow**, select `v2-development`. Both jobs check that exact branch. Tests must pass before the Pages upload and deployment.
+5. Open [the target site](https://shashank2401.github.io/pathfinding-visualizer-in-cpp/) after success and run a search. For rollback restore a reviewed known-good revision on the development branch, verify it and manually deploy again.
+
+The v2 source uses the [MIT license](LICENSE). See [third-party notices](THIRD_PARTY_LICENSES.md). Planning contracts live under [docs/planning](docs/planning/HANDOFF.md).
+
+---
+
+## Original native SFML application (v1)
 
 A C++ application built with SFML 3.0 that interactively visualizes Dijkstra's and A\* pathfinding algorithms on a grid. Users can define obstacles (walls) and observe the step-by-step search process, culminating in the display of the geometrically accurate shortest path found by each algorithm.
 
@@ -8,7 +70,7 @@ A C++ application built with SFML 3.0 that interactively visualizes Dijkstra's a
 
 - **Interactive Grid:** Click cells to toggle them between traversable ground (orange) and impassable walls (white).
 - **Dijkstra's Algorithm:** Visualize the classic shortest-path algorithm with **geometric costs** (1 unit for straight moves, √2 for diagonals).
-- **A\* Search Algorithm:** Informed search using **Octile distance heuristic** for 8-directional movement with geometric costs.
+- **A\* Search Algorithm:** Informed search using **Chebyshev distance heuristic** for 8-directional movement with geometric costs.
 - **Animated Search:** Observe the algorithms' exploration process step-by-step:
   - **Open nodes** (considered): Cyan
   - **Visited nodes** (processed): Grey
@@ -33,7 +95,7 @@ A C++ application built with SFML 3.0 that interactively visualizes Dijkstra's a
 - **8-directional movement** uses geometric costs:
   - **Straight moves**: 1.0 unit
   - **Diagonal moves**: √2 units (~1.414)
-- **Octile distance heuristic** ensures optimal performance with geometric costs
+- **Chebyshev distance heuristic** is admissible with geometric costs
 - **Path costs** represent true geometric distance on the grid
 
 ---

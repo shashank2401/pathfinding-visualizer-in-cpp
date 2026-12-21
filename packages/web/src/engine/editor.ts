@@ -110,6 +110,11 @@ export const useLab = create(() => ({
   dark: false,
   view: fit,
   config: defaults,
+  compare: false,
+  other: [2, 0, 8, 0, 1, 1, Math.SQRT2, 1] as Config,
+  otherReason: -1,
+  percent: false,
+  lesson: "",
   gen: [0, "482910", 25, 0, false, true] as Generator,
   speed: 250,
   hint: true,
@@ -125,13 +130,21 @@ export const update = useLab.setState,
   read = useLab.getState;
 export function commit(grid: Grid, original = read().grid) {
   history.commit(original);
-  update({ grid, revision: read().revision + 1, hint: false, pin: -1 });
+  update({
+    grid,
+    revision: read().revision + 1,
+    hint: false,
+    pin: -1,
+    hover: -1,
+    lesson: "",
+  });
 }
 export function travel(redo = false) {
   const s = read();
   update({
     grid: redo ? history.redo(s.grid) : history.undo(s.grid),
     revision: s.revision + 1,
+    lesson: "",
     pin: -1,
     hover: -1,
     view: fit,

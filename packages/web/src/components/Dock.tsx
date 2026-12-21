@@ -93,7 +93,9 @@ export function Dock() {
                 <i
                   key={i}
                   title={i ? "Path begins" : "Goal discovered"}
-                  style={{ left: (v / p.total) * 100 + "%" }}
+                  style={{
+                    left: (v / (p.percent ? t.run.count : p.total)) * 100 + "%",
+                  }}
                 />
               ) : null,
             )}

@@ -220,10 +220,16 @@ Timing benchmark(const Grid &g, SearchConfig c) {
   using Clock = std::chrono::steady_clock;
   for (auto &t : samples) {
     auto start = Clock::now();
-    auto result = search(g, c);
-    t = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-    if (result.status != Ok)
-      return {};
+    // Amortize low-resolution browser clocks for very short searches.
+    int runs = 0;
+    do {
+      if (search(g, c).status != Ok)
+        return {};
+      ++runs;
+      t = std::chrono::duration<double, std::milli>(Clock::now() - start)
+              .count();
+    } while (t < .5 && runs < 128);
+    t /= runs;
   }
   std::sort(samples, samples + 7);
   return {samples[3], samples[5] - samples[1]};

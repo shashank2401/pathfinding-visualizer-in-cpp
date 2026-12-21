@@ -1,0 +1,274 @@
+import { useState } from "react";
+import { Settings2, ChartNoAxesColumn, Shuffle } from "lucide-react";
+import { useLab, update } from "../engine/editor";
+import { player, type Run } from "../engine/playback";
+import { Board } from "./Board";
+import { Modal, Tools, Zoom, Legend, Notice } from "./Workspace";
+import {
+  Algorithm,
+  Movement,
+  Inspector,
+  Generate,
+  algorithms,
+  heuristics,
+  reasonText,
+  fmt,
+  usePlayback,
+} from "./Controls";
+import type { Config } from "../wasm/client";
+
+export function summary(r: Run, c: Config, reference?: number) {
+  const found = r.path.length > 0;
+  return {
+    algorithm: algorithms[c[0]],
+    found,
+    cost: found ? r.cost : null,
+    steps: found ? r.path.length - 1 : null,
+    expanded: r.expanded,
+    discovered: r.discovered,
+    peak: r.peak,
+    medianMs: r.median,
+    iqrMs: r.iqr,
+    guaranteedOptimal: r.reason === 0,
+    reason: reasonText(r.reason, c),
+    ratio: found && reference ? r.cost / reference : null,
+    efficiency: found ? (r.path.length - 1) / r.expanded : null,
+  };
+}
+function Pane({ a }: { a: boolean }) {
+  const c = useLab((s) => (a ? s.other : s.config)),
+    reason = useLab((s) => (a ? s.otherReason : s.reason));
+  const pin = useLab((s) => s.pin);
+  const name = a ? "A" : "B";
+  const t = usePlayback().traces[a ? 0 : 1];
+  return (
+    <div className="pane">
+      <div className="pane-title">
+        <b>{name}</b>
+        <select
+          aria-label={"Algorithm " + name}
+          value={c[0]}
+          onChange={(e) => {
+            const next: Config = [...c];
+            next[0] = +e.target.value;
+            next[7] = next[0] === 5 ? 2 : 1;
+            update(a ? { other: next } : { config: next });
+          }}
+        >
+          {algorithms.map((v, i) => (
+            <option value={i} key={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <span>
+          {c[2]}-way{c[0] >= 3 ? " · " + heuristics[c[1]] : ""}
+        </span>
+        <Modal label={"Settings " + name} button={<Settings2 />}>
+          <section>
+            <Algorithm
+              config={c}
+              reason={reason}
+              onChange={(config) => update(a ? { other: config } : { config })}
+            />
+          </section>
+          <Movement paneA={a} />
+        </Modal>
+      </div>
+      {pin >= 0 && <Inspector pane={a ? 0 : 1} />}
+      <div className="stage">
+        <Board pane={a ? 0 : 1} />
+        <Notice pane={a ? 0 : 1} />
+      </div>
+      <div
+        className={"pane-info " + (reason > 0 ? "warn" : "")}
+        title={reasonText(reason, c)}
+      >
+        {reason === 0
+          ? "Guaranteed optimal"
+          : reason > 0
+            ? "Not guaranteed optimal"
+            : "Checking…"}
+        {t && t.cursor === t.run.count && (
+          <span className="mono">
+            Cost {t.run.path.length ? fmt(t.run.cost) : "—"} · {t.run.expanded}{" "}
+            expanded
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+function explain(a: Run, b: Run, ca: Config, cb: Config) {
+  const different = [2, 3, 5, 6].some((i) => ca[i] !== cb[i]);
+  const why = different
+    ? "Movement rules or step costs differ. Compare guarantees within each configuration."
+    : ca[0] === 0 || cb[0] === 0
+      ? "BFS minimizes hops and ignores terrain cost."
+      : ca[0] === 1 || cb[0] === 1
+        ? "DFS follows one branch at a time, ignoring path cost."
+        : ca[0] === 4 || cb[0] === 4
+          ? "Greedy uses only the remaining estimate. It can be drawn into a trap."
+          : ca[0] === 5 || cb[0] === 5
+            ? "Inflating the heuristic favors progress toward the goal over cost so far."
+            : ca[1] !== cb[1]
+              ? "Different estimates change the order in which cells leave the frontier."
+              : ca[4] !== cb[4]
+                ? "The secondary key changes the order of equal priorities."
+                : ca[0] !== cb[0]
+                  ? "A* uses distance to the goal to focus the search. Dijkstra orders by cost so far."
+                  : "Both panes use the same search policy.";
+  const delta = b.expanded - a.expanded;
+  const cost =
+    a.path.length && b.path.length
+      ? Math.abs(a.cost - b.cost) < 1e-9
+        ? "Both paths cost " + fmt(a.cost) + "."
+        : "B costs " +
+          fmt(Math.abs(b.cost - a.cost)) +
+          (b.cost > a.cost ? " more." : " less.")
+      : "At least one goal is unreachable.";
+  return (
+    why +
+    " " +
+    (delta === 0
+      ? "Expansion counts match."
+      : "B expanded " +
+        Math.abs(delta) +
+        (delta > 0 ? " more" : " fewer") +
+        " nodes.") +
+    " " +
+    cost +
+    (a.reason === b.reason && a.reason === 0
+      ? " Both configurations guarantee optimality."
+      : a.reason === 0
+        ? " Only A guarantees optimality."
+        : b.reason === 0
+          ? " Only B guarantees optimality."
+          : " Neither configuration guarantees optimality.")
+  );
+}
+function Table() {
+  const ca = useLab((s) => s.other),
+    cb = useLab((s) => s.config);
+  const [a, b] = player.traces.map((t) => t.run);
+  if (!a || !b || player.cursor !== player.total) return null;
+  const ref = [2, 3, 5, 6].every((i) => ca[i] === cb[i])
+    ? a.reason === 0
+      ? a.cost
+      : b.reason === 0
+        ? b.cost
+        : undefined
+    : undefined;
+  return (
+    <div className="comparison">
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              {[
+                "Pane",
+                "Found",
+                "Path cost",
+                "Steps",
+                "Expanded",
+                "Discovered",
+                "Peak frontier",
+                "Median ms",
+                "IQR ms",
+                "Guaranteed",
+                "Cost / C*",
+                "Steps / expanded",
+              ].map((v) => (
+                <th key={v}>{v}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[summary(a, ca, ref), summary(b, cb, ref)].map((v, i) => (
+              <tr key={i}>
+                <th>
+                  {i ? "B" : "A"} · {v.algorithm}
+                </th>
+                <td>{v.found ? "Yes" : "No"}</td>
+                {[
+                  v.cost,
+                  v.steps,
+                  v.expanded,
+                  v.discovered,
+                  v.peak,
+                  v.medianMs,
+                  v.iqrMs,
+                ].map((n, i) => (
+                  <td key={i}>{fmt(n ?? undefined)}</td>
+                ))}
+                <td title={v.reason}>{v.guaranteedOptimal ? "Yes" : "No"}</td>
+                <td>{fmt(v.ratio ?? undefined)}</td>
+                <td>{fmt(v.efficiency ?? undefined)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <b>Why results differ</b>　{explain(a, b, ca, cb)}
+      </p>
+    </div>
+  );
+}
+export function Compare() {
+  const percent = useLab((s) => s.percent),
+    lesson = useLab((s) => s.lesson);
+  const [show, setShow] = useState(true);
+  const p = usePlayback();
+  const done = p.total > 0 && p.cursor === p.total;
+  return (
+    <>
+      <Tools />
+      <main className="compare">
+        <div className="topline">
+          <label>
+            Sync
+            <select
+              aria-label="Sync"
+              value={percent ? 1 : 0}
+              onChange={(e) => update({ percent: !!+e.target.value })}
+            >
+              <option value="0">By step</option>
+              <option value="1">By %</option>
+            </select>
+          </label>
+          <Legend />
+          <Modal
+            label="Generate map"
+            button={
+              <>
+                <Shuffle />
+                Map
+              </>
+            }
+          >
+            <Generate />
+          </Modal>
+        </div>
+        {lesson && <div className="lesson">{lesson}</div>}
+        <div className="panes">
+          <Pane a />
+          <Pane a={false} />
+        </div>
+        <div className="under">
+          <Zoom />
+          <button
+            className="outline"
+            aria-expanded={show}
+            onClick={() => setShow(!show)}
+            disabled={!done}
+          >
+            <ChartNoAxesColumn />
+            Metrics
+          </button>
+        </div>
+        {show && done && <Table />}
+      </main>
+    </>
+  );
+}

@@ -1,16 +1,15 @@
 import create from "./wasm/pf_engine";
 import { Engine, type Request, type Generator } from "./wasm/client";
 const start = performance.now();
-const engine = new Engine(
-  await create({
-    locateFile: () => new URL("./wasm/pf_engine.wasm", import.meta.url).href,
-  }),
-);
-self.onmessage = ({
+const loading = create({
+  locateFile: () => new URL("./wasm/pf_engine.wasm", import.meta.url).href,
+}).then((module) => new Engine(module));
+self.onmessage = async ({
   data,
 }: MessageEvent<Request & { action: string; generator: Generator }>) => {
   const { id } = data;
   try {
+    const engine = await loading;
     if (data.action === "check") {
       self.postMessage({ id, reason: engine.reason(data) });
       return;
@@ -23,11 +22,20 @@ self.onmessage = ({
     const trace = engine.run(data);
     const result = { ...trace, ...engine.benchmark() };
     self.postMessage(
-      { id, result },
+      {
+        id,
+        result,
+        heap: engine.m.HEAPU8.byteLength,
+        copy: engine.copyMs,
+        sent: performance.timeOrigin + performance.now(),
+      },
       { transfer: [result.events, result.path.buffer] },
     );
   } catch (e) {
     self.postMessage({ id, error: String(e) });
   }
 };
-self.postMessage({ ready: true, boot: performance.now() - start });
+loading.then(
+  () => self.postMessage({ ready: true, boot: performance.now() - start }),
+  () => self.postMessage({ bootError: true }),
+);

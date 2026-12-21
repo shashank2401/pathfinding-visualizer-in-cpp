@@ -350,8 +350,8 @@ export function Help() {
         Shift + Z with the same modifier to redo.
       </p>
       <p>
-        Compute time is the median of seven C++ runs after warm-up. It excludes
-        trace recording, transfer and animation.
+        Compute time is the median of seven timed batches after warm-up. It
+        excludes trace recording, transfer and animation.
       </p>
     </section>
   );

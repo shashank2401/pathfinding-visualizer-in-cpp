@@ -27,6 +27,7 @@ export type Generator = [
 export type Request = { grid: Grid; config: Config; id: number };
 export class Engine {
   p: number;
+  copyMs = 0;
   constructor(public m: Module) {
     this.p = m._pf_create_context();
   }
@@ -78,11 +79,12 @@ export class Engine {
     this.configure(req);
     const m = this.m;
     const i = m._pf_run_search(this.p) / 8;
+    const start = performance.now();
     // A growing heap invalidates every pre-search view.
     const get = (offset: number) => m.HEAPF64[i + offset]!;
     const copy = (offset: number, size: number) =>
       m.HEAPU8.slice(get(offset), get(offset) + size).buffer;
-    return {
+    const result = {
       status: get(0),
       reason: get(10),
       cost: get(1),
@@ -94,6 +96,8 @@ export class Engine {
       count: get(8),
       events: copy(9, get(8) * 16),
     };
+    this.copyMs = performance.now() - start;
+    return result;
   }
 }
 export type Result = ReturnType<Engine["run"]>;

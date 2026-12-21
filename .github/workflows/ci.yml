@@ -32,7 +32,8 @@ jobs:
           npm run lint
           npm run test:ci
           npm run build
-          npx playwright install --with-deps chromium
+          node ../../scripts/verify-dist.mjs
+          npx playwright install --with-deps chromium firefox webkit
           npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: always()
