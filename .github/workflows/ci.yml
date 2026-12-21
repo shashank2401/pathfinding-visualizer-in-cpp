@@ -1,9 +1,9 @@
 name: Verify v2
 on:
   push:
-    branches: [v2-development]
+    branches: [main, v2-development]
   pull_request:
-    branches: [v2-development]
+    branches: [main, v2-development]
 permissions:
   contents: read
 jobs:
