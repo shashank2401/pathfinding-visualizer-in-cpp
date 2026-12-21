@@ -1,122 +1,162 @@
-# Pathfinding Lab 2.0
+# Pathfinding Lab
 
-Explore pathfinding on editable grids, compare two or four algorithms on the same terrain, and try eight guided experiments. The web app runs entirely in the browser. Web Workers run the C++20 engine compiled to WebAssembly. No accounts, server, tracking, or external fonts are required.
+An interactive, browser-based pathfinding visualization, comparison, and benchmarking platform powered by a **C++20 algorithm engine compiled to WebAssembly**. Everything runs locally in your browser with no backend, accounts, external database, or tracking.
 
-**Live demo:** [https://shashank2401.github.io/pathfinding-visualizer-in-cpp/](https://shashank2401.github.io/pathfinding-visualizer-in-cpp/)
+**Live Demo:** https://shashank2401.github.io/pathfinding-visualizer-in-cpp/
 
-## Try a search
+![Explore mode solving a seeded backtracking maze with A* Search in light theme](docs/screenshots/explore-light.png)
 
-Draw walls, drag the green S and red G, and choose **Run search**. Use **Weight** for terrain costs, or right-click to erase. Select Wall or Erase twice to change brush size. Generate a map from a numeric seed, experiment with custom step costs, and scrub the timeline. **Inspect** pins the current cell's values.
+---
 
-**Compare** shares edits, zoom and pan. Choose two or four panes. In two-pane mode **Diff** highlights cells expanded only by A, only by B or by both up to the current step. Set each pane's algorithm, heuristic and movement rules with its settings button. Synchronize by event count or percentage. Cost ratios require an optimal reference and matching movement rules. A step charges the destination's weight times the movement cost. BFS minimizes hops. Only the C++ engine classifies optimality. Compute time excludes tracing and rendering and uses the median of seven timed batches after warm-up. Small times are sensitive to browser clock precision and CPU contention.
+## Features
 
-**Learn** opens interactive counterexamples and a guide. **Scenarios** stores up to 50 named maps locally and imports or exports v1 JSON up to 2 MiB. Sites can lose this data if browser storage is cleared. Export PNG at the displayed position or export metrics after playback finishes. **Share** puts the map and pane configurations in a compressed URL fragment. Use JSON for links longer than 4,000 characters.
+- **Real C++20 Engine in the Browser**: All pathfinding algorithms and procedural map generators execute from a single C++20 codebase compiled to WebAssembly via Emscripten and run inside Web Workers, keeping the UI responsive on large grids.
+- **Interactive Grid Editor**: Grids from `5 × 5` up to `256 × 256` with click-and-drag wall painting (Bresenham stroke interpolation), weighted terrain brushes (`1–99`), eraser, draggable Start (`S`) and Goal (`G`), 100-step Undo/Redo, zoom/pan, keyboard navigation, and mobile Paint/Pan controls.
+- **Movement, Heuristics & Multi-Stop Routes**:
+  - 4-way and 8-way movement with configurable corner-cutting (`Never`, `At most one wall`, `Always`) and custom straight ($\alpha$) and diagonal ($\beta$) step costs (`Geometric`, `Uniform`, `10 / 14`, or `Custom`).
+  - Five heuristics (`Octile`, `Euclidean`, `Manhattan`, `Chebyshev`, `Zero`) and three strict secondary tie-breakers (`Cell index`, `Higher g`, `Cross product`).
+  - Up to 8 **ordered waypoints** (with per-leg and total costs) or **alternative goals** (nearest-goal search).
+- **Timeline Inspection & Learning**:
+  - Play, pause, step forward/backward, variable speed (`1 ev/s` to `Instant`), and random-access timeline scrubbing backed by a sparse keyframe cache.
+  - **Node Inspector** showing `(x, y)`, terrain weight, search state, `g(n)`, `h(n)`, `f(n)`, parent direction, and discovery/expansion step.
+  - Optional **Pseudocode & overlays** (synchronized active step highlighting, zoomed-in `g`/`h`/`f` labels and parent arrows at `≥ 36 px/cell`, heuristic distance heatmap) and **Live endpoint search** while dragging `S`/`G` on grids up to `100 × 100`.
+  - **Learn** drawer with 8 curated interactive counterexamples (Octile vs. Chebyshev, concave trap, weighted swamp, corner-cutting illusion, tie-breaking plateau, Weighted A\* trade-off, inadmissible Manhattan on 8-way grids, and unreachable island).
+- **Side-by-Side Comparison & Multi-Seed Benchmarking**:
+  - **Compare** 2 or 4 algorithm configurations on the same editable grid with synchronized playback (by step count or percentage), **Exploration Diff** overlay (`Only A`, `Only B`, `Both`), deterministic "Why results differ" summary, and cost ratios (`Cost / C*`) against matching optimal baselines.
+  - **Benchmark** runs cancellable multi-seed suites (`1–100` seeds across `25²`–`256²` grids) inside a dedicated Worker, reporting pure C++ compute median and IQR (warm-up + 7 timed batches with trace recording disabled), SVG comparison bars, and CSV/JSON export.
+- **Local Persistence, Sharing & Export**:
+  - Save up to 50 named scenarios locally (`IndexedDB` with `localStorage` fallback), import/export schema-validated v1 JSON (up to 2 MiB), share compressed `#s=v1.` URL links (up to 4,000 characters), and export high-DPI PNG snapshots or JSON metrics.
 
-## Additional capabilities
+![Compare mode running Dijkstra and A* Search side by side in dark theme](docs/screenshots/compare-dark.png)
 
-**Benchmark** runs one dedicated Worker across 1–100 seeds per size. Each map uses opposite corners, geometric 8-way movement, no corner cutting, 25% random wall density where applicable, no braiding or ridges and guaranteed connectivity. The charts show median expanded nodes and compute time. The table includes timing IQR across seeds and the median cost ratio against Dijkstra. Export the per-map CSV or JSON before closing. Cancel terminates the Worker.
+![Benchmark lab comparing Dijkstra, A* Octile, and Weighted A* across seeded division mazes](docs/screenshots/benchmark-dark.png)
 
-The generator menu also includes randomized Prim and Kruskal mazes and cellular caves. Caves retain the largest four-connected room and connect both endpoints.
+---
 
-Bidirectional BFS expands whole layers and minimizes hops. Bidirectional Dijkstra prices reversed edges using the original destination and certifies the cheapest connection from both queue minima. Blue shows forward search and purple shows reverse search. A ring marks the chosen meeting point during path reconstruction. Reverse g values give cost toward the goal along the recorded chain. Discovery counts unique cells, expansions count work in both directions, and peak frontier counts pending entries across both searches.
+## Supported Algorithms & Guarantees
 
-In Explore, expand **Pseudocode & overlays**. Step through a recorded search to follow the active operation. Turn on cost labels and zoom to 36 pixels per cell to see g, h, f and parent directions. For informed searches the heatmap shows the engine’s estimate from each walkable cell to the goal.
+Edge cost for stepping from cell $u$ to walkable cell $v$ is $\text{step}(u, v) \times \text{weight}(v)$. Optimality badges are computed directly by the C++ engine (`evaluateOptimality`) for the active grid, movement rules, step costs, and heuristic.
 
-Expand **Goals & waypoints** in Explore, use Inspect to pin a walkable cell and add an ordered stop or an alternative goal. Repeat for up to eight extra stops. The route panel shows leg costs or the goal reached. Each ordered leg starts fresh, with total search work summed across legs. Use Dijkstra or admissible A* for the cheapest goal. Alternative goals require one-way search. A new map clears extra stops.
+| Algorithm | Optimality Guarantee | Notes & Limitations |
+| --- | --- | --- |
+| **Breadth-First Search (BFS)** | Optimal only on uniform terrain with equal step costs | Minimizes hop count; flags non-optimal on weighted terrain or when $\alpha \ne \beta$. |
+| **Depth-First Search (DFS)** | Non-optimal | Iterative stack traversal (safe on `256 × 256` corridors); useful as a baseline. |
+| **Dijkstra** | Always optimal ($w \ge 0$) | Exact shortest-path reference for weighted and geometric grids. |
+| **A\* Search** | Optimal when heuristic is admissible | Supports all 5 heuristics and strict secondary tie-breaking; flags inadmissible configurations (e.g., Manhattan when $\beta < 2\alpha$, Euclidean when $\beta < \sqrt{2}\alpha$, Octile when $\beta < \alpha$). |
+| **Greedy Best-First** | Non-optimal | Orders purely by $h(n)$; fast on open maps, vulnerable to concave traps. |
+| **Weighted A\*** | Bounded ($\le w \cdot C^*$ with consistent admissible $h$, $w \in [1, 5]$) | Trades path optimality for fewer expansions; reduces to A\* at $w = 1$. |
+| **Bidirectional BFS** | Optimal only on uniform terrain with equal step costs | Layer-by-layer expansion from the smaller frontier; single-goal only (no nearest-goal mode). |
+| **Bidirectional Dijkstra** | Always optimal ($w \ge 0$) | Preserves asymmetric forward destination costs in reverse traversal and terminates only when $\min(Q_F) + \min(Q_B) \ge \mu$; single-goal only. |
+| **Jump Point Search (JPS)** | Optimal on supported grids | Iterative JPS+ ray sweeps with full step-by-step path reconstruction; requires unit terrain (`weight = 1`), single goal, no waypoints, 8-way movement, strict corners (`Never`), $\alpha \le \beta \le 2\alpha$, and admissible `Octile` or `Euclidean`. |
 
-Jump Point Search uses iterative horizontal, vertical and diagonal sweeps to find jump points. Orange cells mark jump rays. The reported path includes every step and timings include preprocessing. Use unit terrain, one goal, no waypoints, 8-way movement and strict corners. Choose Octile with diagonal cost between one and two straight steps. Euclidean also requires a diagonal cost of at least √2 times the straight cost.
+Additional operational limits:
+- Event recording is capped at **1,000,000 events** (16 MB) per run to bound browser memory; if truncated, the search still completes with exact final path and metrics.
+- Compute timings reflect browser clock resolution and host CPU contention and are intended for relative comparison rather than cross-machine SLAs.
 
-Turn on **Live endpoint search** in Explore to show the updated result as you drag S or G on grids up to 100 × 100. Larger boards use the normal Run button.
+---
 
-## Controls
+## Procedural Map Generators
 
-| Action | Keyboard or pointer |
-| --- | --- |
-| Paint, move endpoints, pin | Focus grid, arrows, Enter or Space, S or G, I |
-| Erase | Delete on grid or right-click |
-| Step / jump | Outside grid, Left or Right / Home or End |
-| Play or pause | Space outside grid and controls |
-| Pan or zoom | Pan tool, middle drag, wheel or pinch |
-| Fit / unpin | F or 0 / Escape |
-| Undo / redo | Ctrl or Cmd + Z / Ctrl or Cmd + Shift + Z |
+All 7 generators run deterministically in C++20 using a 64-bit `SplitMix64` PRNG and a visible numeric seed:
 
-## Build and verify
+1. **Random walls** — configurable obstacle density (`5%–60%`) and optional solvability guarantee.
+2. **Backtracking maze** — iterative spanning-tree maze with optional braiding (`0%–30%` loops).
+3. **Division maze** — recursive room-and-doorway structure.
+4. **Weighted terrain** — multi-octave smooth value noise (`weights 1–20`) with optional impassable ridge walls.
+5. **Prim's maze** — randomized Prim spanning tree with high branching.
+6. **Kruskal's maze** — Union-Find randomized spanning tree.
+7. **Cellular caves** — `B5678/S45678` smoothing retaining the largest 4-connected cavern with connected endpoints.
 
-Use Linux, CMake 3.24+, Ninja, Clang with ASan/UBSan, GCC with C++20, Python 3, Git, Node 22.12+ and npm. The first build needs package access. Setup installs Emscripten 5.0.1, locked web dependencies and Playwright browsers. Install Playwright system dependencies if needed on a fresh runner.
+---
 
-```sh
+## Architecture & Technology Stack
+
+```text
+packages/core/   Pure C++20 library (zero external runtime deps: Grid, 9 algorithms, 7 generators, 16-byte SearchEvent)
+packages/wasm/   Thin Emscripten C ABI bridge -> single-threaded WebAssembly (pf_engine.wasm)
+packages/web/    React 19, TypeScript (strict), Vite, Tailwind CSS v4, Radix UI, Zustand, Zod, HTML5 2D Canvas
+apps/cli/        Native C++20 CLI runner (JSON stdin -> metrics/path stdout for Native <-> Wasm parity)
+tests/cpp/       Catch2 suite + independent reference oracles (Bellman-Ford, standalone Dijkstra & BFS)
+```
+
+- **No Algorithm Duplication**: `packages/core` compiles natively (GCC/Clang with ASan/UBSan) and to single-threaded WebAssembly via Emscripten (`-O3 -flto -fno-exceptions -fno-rtti -ffp-contract=off`).
+- **Web Workers & Binary Event Transport**: Each comparison pane runs an independent Wasm instance in a standard Web Worker (requiring no `COOP`/`COEP` headers or `SharedArrayBuffer`, so it deploys cleanly on static hosts like GitHub Pages). After `_pf_run_search` completes, the Worker copies compact 16-byte `SearchEvent` and path buffers out of Wasm linear memory once into standalone `ArrayBuffer`s and hands them to the main thread via zero-copy `Transferable` `postMessage`.
+- **Off-React 2D Canvas Rendering**: Playback runs imperatively in `requestAnimationFrame` over a 4-layer HiDPI 2D Canvas (`terrain`, `state`, `path`, `cursor`), using incremental dirty-cell painting during playback and `ImageData` blitting when zoomed out.
+
+---
+
+## Local Setup & Build
+
+### Prerequisites
+- Linux (Ubuntu 24.04 tested), **CMake 3.24+**, **Ninja**, **GCC** (C++20) and **Clang** (with ASan/UBSan), **Python 3**, **Git**, **Node.js 22+**, and **npm**.
+- First-time setup installs **Emscripten 5.0.1** (`~/.emsdk`), locked frontend dependencies, and Playwright browsers.
+
+### Build & Run Locally
+
+```bash
+git clone https://github.com/shashank2401/pathfinding-visualizer-in-cpp.git
+cd pathfinding-visualizer-in-cpp
+
+# 1. Install Emscripten 5.0.1, npm dependencies, and Playwright Chromium
 ./scripts/setup-cloud-env.sh
 source ~/.emsdk/emsdk_env.sh
+
+# 2. Build the WebAssembly engine -> packages/web/src/wasm/pf_engine.{js,wasm}
+./scripts/build-wasm.sh
+
+# 3. Start the Vite dev server (open http://localhost:5173/pathfinding-visualizer-in-cpp/)
+cd packages/web
+npm run dev
+```
+
+Rebuild WebAssembly (`./scripts/build-wasm.sh`) whenever you edit C++ files in `packages/core` or `packages/wasm`.
+
+---
+
+## Testing & Verification
+
+```bash
+# Native C++20 tests under AddressSanitizer & UndefinedBehaviorSanitizer
 cmake --preset native-asan
 cmake --build --preset native-asan
 ctest --preset native-asan --output-on-failure
+
+# Native release CLI (used as reference for Native <-> Wasm parity tests)
 cmake --preset native-release
 cmake --build --preset native-release --target pf_cli
+
+# WebAssembly build, frontend lint, strict typecheck, unit + parity tests, dist verification, and Playwright E2E
 ./scripts/build-wasm.sh
 cd packages/web
 npm run lint
+npm run typecheck
 npm run test:ci
 VITE_BASE_PATH=/pathfinding-visualizer-in-cpp/ npm run build
 node ../../scripts/verify-dist.mjs
 npm run test:e2e
 ```
 
-The production build runs strict TypeScript checks. The parity suite looks for the release CLI at the preset location or uses `PF_CLI_PATH`. For local development use `npm run dev` from `packages/web` and visit `/pathfinding-visualizer-in-cpp/`. Rebuild Wasm after C++ changes. The distribution is `packages/web/dist`. Serve over HTTP with the correct base path and `application/wasm` MIME type.
+---
 
-Native CLI input is a single JSON object on stdin. `width`, `height`, `start`, `goal` and `cells` use row-major indices and uncompressed terrain bytes. `config` is an array of algorithm, heuristic, direction count, corner policy, tie-break, straight cost, diagonal cost and heuristic weight. See [the C++ enums](packages/core/include/pf/search.hpp) and [parity examples](packages/web/tests/unit/parity.test.ts). Use `benchmark: true` for median and IQR or `mapOnly: true` with `generator` for a deterministic map.
+## Manual GitHub Pages Deployment
 
-## Manual GitHub Pages deployment
-
-1. Confirm the latest `Verify v2` CI run on `main` is green.
-2. In repository settings, ensure **Settings → Pages → Build and deployment → Source** is set to **GitHub Actions**, and **Settings → Environments → github-pages** allows deployments from `main`.
-3. In **Actions → Deploy v2 to GitHub Pages → Run workflow**, select branch `main` and dispatch. Both the `build` and `deploy` jobs enforce `refs/heads/main`, and Playwright E2E checks must pass before upload and deployment.
-4. Open the live site at [https://shashank2401.github.io/pathfinding-visualizer-in-cpp/](https://shashank2401.github.io/pathfinding-visualizer-in-cpp/) after deployment completes and run a search to verify. To roll back, revert or restore a known-good commit on `main`, confirm CI passes, and re-run the manual deployment workflow.
-
-The v2 source uses the [MIT license](LICENSE). See [third-party notices](THIRD_PARTY_LICENSES.md). Planning contracts live under [docs/planning](docs/planning/HANDOFF.md).
+1. Confirm `Verify v2` CI is green on `main`.
+2. Ensure **Settings → Pages → Build and deployment → Source** is set to **GitHub Actions** and **Settings → Environments → `github-pages`** allows deployments from `main`.
+3. Run **Actions → Deploy v2 to GitHub Pages → Run workflow** on branch `main`. Playwright E2E tests must pass before the site artifact is uploaded and deployed.
 
 ---
 
-## Original native SFML application (v1)
+## Contributing
 
-The original standalone C++/SFML 3.0 desktop implementation is preserved untouched on the [`v1-legacy` branch](https://github.com/shashank2401/pathfinding-visualizer-in-cpp/tree/v1-legacy) (commit `7d831f0`).
+Contributions, bug reports, and algorithmic test cases are welcome:
 
-A C++ application built with SFML 3.0 that interactively visualizes Dijkstra's and A\* pathfinding algorithms on a grid. Users can define obstacles (walls) and observe the step-by-step search process, culminating in the display of the geometrically accurate shortest path found by each algorithm.
-
----
-
-## Features
-
-- **Interactive Grid:** Click cells to toggle them between traversable ground (orange) and impassable walls (white).
-- **Dijkstra's Algorithm:** Visualize the classic shortest-path algorithm with **geometric costs** (1 unit for straight moves, √2 for diagonals).
-- **A\* Search Algorithm:** Informed search using **Chebyshev distance heuristic** for 8-directional movement with geometric costs.
-- **Animated Search:** Observe the algorithms' exploration process step-by-step:
-  - **Open nodes** (considered): Cyan
-  - **Visited nodes** (processed): Grey
-  - **Final path**: Green (Dijkstra) / Magenta (A\*)
-- **SFML 3.0 Compatibility:** Modern API usage including:
-  - `std::optional` for event handling
-  - `sf::Vector2<T>` for coordinates/sizes
+1. Fork the repository and create a branch from `main`.
+2. Keep algorithm logic inside `packages/core` (do not duplicate search logic in TypeScript) and add Catch2 / independent-oracle tests for any algorithmic change.
+3. Run native sanitizer tests, `npm run lint`, `npm run typecheck`, `npm run test:ci`, and `npm run test:e2e` before opening a pull request against `main`.
 
 ---
 
-## Usage
+## License & Legacy Version
 
-- **Toggle Walls:** Left-click grid cells (white ↔ orange)
-- **Run Dijkstra:** Click green "DIJKSTRA" button (right panel)
-- **Run A\*:** Click magenta "A\*" button (right panel)
-- **Clear Animation:** Toggle any wall to reset visualization
-- **Exit:** Esc key or close window
-
----
-
-## Implementation Notes
-- **8-directional movement** uses geometric costs:
-  - **Straight moves**: 1.0 unit
-  - **Diagonal moves**: √2 units (~1.414)
-- **Chebyshev distance heuristic** is admissible with geometric costs
-- **Path costs** represent true geometric distance on the grid
-
----
-
-## Author
-**Shashank Raj**
+- Licensed under the [MIT License](LICENSE). Third-party software and bundled SIL OFL 1.1 fonts (`Inter`, `JetBrains Mono`) are attributed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+- The original standalone C++/SFML 3.0 desktop application is preserved untouched on the [`v1-legacy`](https://github.com/shashank2401/pathfinding-visualizer-in-cpp/tree/v1-legacy) branch.

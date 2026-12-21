@@ -1,44 +1,40 @@
-# Compiled binary files
+# CMake / native build outputs
+build/
 bin/
-*.exe
-*.dll
-
-# Object files and build artifacts
+Debug/
+Release/
 *.o
 *.obj
+*.exe
+*.dll
+*.lib
+*.exp
 *.pdb
 *.ilk
 *.idb
-*.lib
-*.exp
-
-# SFML build artifacts (debug/release)
 *.log
 
-# IDE/editor folders and settings
+# WebAssembly generated artifacts
+packages/web/src/wasm/pf_engine.js
+*.wasm
+
+# Frontend dependencies, build & test outputs
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+# IDE & editor files
 .vscode/
 .idea/
 *.suo
 *.user
 *.userosscache
 *.sln.docstates
-
-# OS generated files
-.DS_Store
-Thumbs.db
-Desktop.ini
-
-# Backup files
 *~
 *.bak
 
-# Ignore debug and release folders if created
-Debug/
-Release/
-build/
-node_modules/
-dist/
-packages/web/src/wasm/pf_engine.js
-*.wasm
-test-results/
-playwright-report/
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
