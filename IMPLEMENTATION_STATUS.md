@@ -27,4 +27,11 @@ At 320×640 and 667×375 the original table could collapse both grids. Compact s
 
 Follow the mathematical bounds in ALGORITHM_SPEC §1.3. Scaled Chebyshev remains safe for cheap diagonals. Four-way Octile is bounded by Manhattan and expensive diagonals clamp to Manhattan. BFS uses exact step equality. A* ignores the weight reserved for Weighted A*. Ties use exact equality for strict weak ordering. Movement costs above 1e20 are rejected to keep float traces finite.
 
-Follow [HANDOFF](docs/planning/HANDOFF.md) §4 for verification. Check the hosted run at the branch head and resolve any failure before starting M4 in roadmap order. Do not start M5. Pages dispatch requires workflow registration on the default branch. See [manual steps](README.md#manual-github-pages-deployment).
+Follow [HANDOFF](docs/planning/HANDOFF.md) §4 for verification. Check the hosted run at the branch head and resolve any failure before continuing M4 in roadmap order. Do not start M5. Pages dispatch requires workflow registration on the default branch. See [manual steps](README.md#manual-github-pages-deployment).
+
+## M4 progress
+
+Hosted M3 run [50838534304](https://github.com/shashank2401/pathfinding-visualizer-in-cpp/actions/runs/50838534304) passed 34 Playwright checks across Chromium, Firefox and WebKit. The two skips are the Chromium-only CDP sample on the other browsers. Local compact-screen checks also passed Firefox ESR. A second 31-sample 3.2 MB copy test after the build measured 3.9 ms median and 34.3 ms p95. Serving the extracted M3 ZIP over plain HTTP confirmed both Wasm responses used application/wasm and every resource was under the project subpath.
+
+Bidirectional BFS and Dijkstra use level and distance bounds, respectively. The native ASan/UBSan suite passed the original 1,000 grids with both algorithms and 1,000 additional asymmetric grids. Eight algorithms passed 80 native/Wasm parity cases in total.
+Lint, strict build, asset validation, nine Vitest tests and 14 Chromium checks passed. Next verify Prim, Kruskal and caves before extending comparison.

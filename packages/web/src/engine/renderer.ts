@@ -71,8 +71,8 @@ function paintLayers(
   const wall = dark ? "#cbd5e1" : "#1e293b",
     floor = dark ? "#161d27" : "white";
   const colors = dark
-    ? ["", "#0284c7", "#164e63", "#34d399"]
-    : ["", "#38bdf8", "#bae6fd", "#6ee7b7"];
+    ? ["", "#0284c7", "#164e63", "#34d399", "#a78bfa", "#59448c"]
+    : ["", "#38bdf8", "#bae6fd", "#6ee7b7", "#a78bfa", "#ddd6fe"];
   const X = (i: number) => x + (i % g.width) * s,
     Y = (i: number) => y + Math.floor(i / g.width) * s;
   const gap = s >= 6 ? 1 / d : 0;
@@ -192,6 +192,19 @@ function paintLayers(
             path.strokeRect(X(i) + 1, Y(i) + 1, s - 2, s - 2);
         });
       }
+    }
+    if (t && t.meeting >= 0 && t.cursor >= t.meetingStep) {
+      path.beginPath();
+      path.arc(
+        X(t.meeting) + s / 2,
+        Y(t.meeting) + s / 2,
+        clamp(s * 0.4, 4, 20),
+        0,
+        2 * Math.PI,
+      );
+      path.lineWidth = 2.5;
+      path.strokeStyle = dark ? "#c4b5fd" : "#6d28d9";
+      path.stroke();
     }
     marker(g.start, "S", "#15803d");
     marker(g.goal, "G", "#dc2626");

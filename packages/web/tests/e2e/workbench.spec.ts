@@ -355,3 +355,37 @@ test("Compact comparisons keep both grids usable with metrics and no path", asyn
     await button(p, "Close").click();
   }
 });
+test("Bidirectional frontiers, hop warning and optimal cost", async ({
+  page: p,
+}, info) => {
+  await p.getByLabel("Algorithm", { exact: true }).selectOption("6");
+  await expect(p.getByText(/Minimum hops only/)).toBeVisible();
+  await expect(p.getByLabel("Heuristic", { exact: true })).toHaveCount(0);
+  await p.getByLabel("Algorithm", { exact: true }).selectOption("7");
+  await button(p, "Compare").click();
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  await expect(p.locator("tbody tr td:nth-child(3)")).toHaveText([
+    "28.657",
+    "28.657",
+  ]);
+  await expect(p.getByText("Backward", { exact: true })).toBeVisible();
+  expect(
+    await p
+      .locator("[data-layer=state]")
+      .last()
+      .evaluate((c: HTMLCanvasElement) => {
+        const pixels = c
+          .getContext("2d")!
+          .getImageData(0, 0, c.width, c.height).data;
+        return pixels.some(
+          (v, i) =>
+            i % 4 === 0 &&
+            v === 221 &&
+            pixels[i + 1] === 214 &&
+            pixels[i + 2] === 254,
+        );
+      }),
+  ).toBe(true);
+  await shot(p, info, "bidirectional");
+});

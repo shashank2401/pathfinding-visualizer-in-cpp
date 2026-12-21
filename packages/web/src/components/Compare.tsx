@@ -62,7 +62,7 @@ function Pane({ a }: { a: boolean }) {
           ))}
         </select>
         <span>
-          {c[2]}-way{c[0] >= 3 ? " · " + heuristics[c[1]] : ""}
+          {c[2]}-way{c[0] >= 3 && c[0] <= 5 ? " · " + heuristics[c[1]] : ""}
         </span>
         <Modal label={"Settings " + name} button={<Settings2 />}>
           <section>
@@ -103,21 +103,25 @@ function explain(a: Run, b: Run, ca: Config, cb: Config) {
   const different = [2, 3, 5, 6].some((i) => ca[i] !== cb[i]);
   const why = different
     ? "Movement rules or step costs differ. Compare guarantees within each configuration."
-    : ca[0] === 0 || cb[0] === 0
-      ? "BFS minimizes hops and ignores terrain cost."
-      : ca[0] === 1 || cb[0] === 1
-        ? "DFS follows one branch at a time, ignoring path cost."
-        : ca[0] === 4 || cb[0] === 4
-          ? "Greedy uses only the remaining estimate. It can be drawn into a trap."
-          : ca[0] === 5 || cb[0] === 5
-            ? "Inflating the heuristic favors progress toward the goal over cost so far."
-            : ca[1] !== cb[1]
-              ? "Different estimates change the order in which cells leave the frontier."
-              : ca[4] !== cb[4]
-                ? "The secondary key changes the order of equal priorities."
-                : ca[0] !== cb[0]
-                  ? "A* uses distance to the goal to focus the search. Dijkstra orders by cost so far."
-                  : "Both panes use the same search policy.";
+    : ca[0] === 6 || cb[0] === 6
+      ? "Bidirectional BFS works from both ends to minimize hops. Terrain costs do not affect the order."
+      : ca[0] === 7 || cb[0] === 7
+        ? "Bidirectional Dijkstra uses cost bounds from both ends. The first contact need not be the cheapest route."
+        : ca[0] === 0 || cb[0] === 0
+          ? "BFS minimizes hops and ignores terrain cost."
+          : ca[0] === 1 || cb[0] === 1
+            ? "DFS follows one branch at a time, ignoring path cost."
+            : ca[0] === 4 || cb[0] === 4
+              ? "Greedy uses only the remaining estimate. It can be drawn into a trap."
+              : ca[0] === 5 || cb[0] === 5
+                ? "Inflating the heuristic favors progress toward the goal over cost so far."
+                : ca[1] !== cb[1]
+                  ? "Different estimates change the order in which cells leave the frontier."
+                  : ca[4] !== cb[4]
+                    ? "The secondary key changes the order of equal priorities."
+                    : ca[0] !== cb[0]
+                      ? "A* uses distance to the goal to focus the search. Dijkstra orders by cost so far."
+                      : "Both panes use the same search policy.";
   const delta = b.expanded - a.expanded;
   const cost =
     a.path.length && b.path.length

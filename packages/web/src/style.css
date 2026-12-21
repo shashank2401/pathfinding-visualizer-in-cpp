@@ -1189,3 +1189,6 @@ h3 {
     padding: 4px;
   }
 }
+.legend.dual span:nth-child(6) i {
+  background: #a78bfa;
+}

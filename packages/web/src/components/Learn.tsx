@@ -64,6 +64,14 @@ const guide = [
     "Weighted A* multiplies the remaining estimate by w. For a consistent estimate the cost is at most w times the optimum. Use w = 1 for an optimal result with an admissible heuristic.",
     "O((V + E) log V)",
   ],
+  [
+    "Bidirectional BFS expands a complete layer from the smaller frontier at each turn. It minimizes hops, so use it on uniform grids with equal step costs. Avoid it when a cheap detour matters.",
+    "O(V + E)",
+  ],
+  [
+    "Bidirectional Dijkstra searches from both endpoints and preserves forward edge costs in reverse. It waits until the two queue minima cannot beat the best connection. Use it for minimum cost on weighted terrain when both endpoints are known.",
+    "O((V + E) log V)",
+  ],
 ] as const;
 export function experiment(i: number) {
   const grid = blank(20, 13),
@@ -173,8 +181,8 @@ export function Learn() {
         <p>{guide[index]![0]}</p>
         <div className="mono">{guide[index]![1]}</div>
         <p>
-          V counts cells and E counts legal moves. All six searches are complete
-          on finite grids within the search budget.
+          V counts cells and E counts legal moves. All searches are complete on
+          finite grids within the search budget.
         </p>
       </section>
     </>

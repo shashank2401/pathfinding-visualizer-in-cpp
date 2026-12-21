@@ -46,7 +46,8 @@ TEST_CASE("differential verification on 300 small and 700 medium grids") {
       REQUIRE((bf == best || std::abs(bf - best) < 1e-9));
     }
     CAPTURE(i, w, h, best);
-    for (int a : {Dijkstra, BFS, DFS, AStar, Greedy, Weighted}) {
+    for (int a :
+         {Dijkstra, BFS, DFS, AStar, Greedy, Weighted, BiBFS, BiDijkstra}) {
       c.algorithm = a;
       c.heuristic = rng() % 5;
       c.weight = a == Weighted ? 2.5 : 1;
@@ -59,7 +60,7 @@ TEST_CASE("differential verification on 300 small and 700 medium grids") {
           return e.cell < g.cells.size() && e.type <= PathNode &&
                  std::isfinite(e.g) && std::isfinite(e.h);
         }));
-        if (a == BFS)
+        if (a == BFS || a == BiBFS)
           REQUIRE(int(r.path.size()) - 1 == hops);
         if (!r.path.empty()) {
           REQUIRE(o.validatePathIndependent(r.path, r.cost));
@@ -86,7 +87,7 @@ TEST_CASE("differential verification on 300 small and 700 medium grids") {
   }
 }
 TEST_CASE("optimality truth table") {
-  for (int a = 0; a <= Weighted; a++)
+  for (int a = 0; a <= BiDijkstra; a++)
     for (int h = 0; h <= Zero; h++)
       for (int d : {4, 8})
         for (double alpha : {1., 2.})
@@ -99,11 +100,11 @@ TEST_CASE("optimality truth table") {
                                weight};
                 double threshold[] = {1, std::numbers::sqrt2, 2, 0, 0};
                 bool admissible = d == 4 || ratio >= threshold[h];
-                bool yes =
-                    a == Dijkstra ||
-                    (a == BFS && terrain == 1 && (d == 4 || ratio == 1)) ||
-                    ((a == AStar || (a == Weighted && weight == 1)) &&
-                     admissible);
+                bool yes = a == Dijkstra || a == BiDijkstra ||
+                           ((a == BFS || a == BiBFS) && terrain == 1 &&
+                            (d == 4 || ratio == 1)) ||
+                           ((a == AStar || (a == Weighted && weight == 1)) &&
+                            admissible);
                 auto check = evaluateOptimality(g, c);
                 REQUIRE(check.guaranteedOptimal == yes);
                 REQUIRE((check.reason == Guaranteed) == yes);
@@ -123,7 +124,7 @@ TEST_CASE("boundaries, pins, walls, and budgets") {
   REQUIRE(search(g, c).status == GoalBlocked);
   g.cells[24] = 1;
   g.cells[1] = g.cells[5] = 0;
-  for (int a : {BFS, AStar, Dijkstra}) {
+  for (int a : {BFS, AStar, Dijkstra, BiBFS, BiDijkstra}) {
     c.algorithm = a;
     for (int p = 0; p <= 2; p++) {
       c.corner = p;
@@ -155,4 +156,50 @@ TEST_CASE("large traversal and secondary ties") {
   auto guided = search(g, c);
   REQUIRE(guided.cost == flat.cost);
   REQUIRE(guided.expanded * 10 < flat.expanded);
+}
+
+TEST_CASE(
+    "two-ended searches handle asymmetric weights, empty paths and budgets") {
+  std::mt19937 rng(7831);
+  for (int i = 0; i < 1000; ++i) {
+    Grid g{13, 11, 0, 142, std::vector<uint8_t>(143)};
+    for (auto &v : g.cells)
+      v = rng() % 6 ? 1 + rng() % 99 : 0;
+    g.cells[0] = 2;
+    g.cells[142] = 98;
+    SearchConfig c;
+    c.movement = i % 2 ? 4 : 8;
+    c.corner = i % 3;
+    c.alpha = 1.3;
+    c.beta = i % 5 ? std::sqrt(2.) : 0.6;
+    Oracle o{g.cells.data(), 13,       11,      0,     142,
+             c.movement,     c.corner, c.alpha, c.beta};
+    auto best = o.oracleDijkstra();
+    for (int a : {BiBFS, BiDijkstra}) {
+      c.algorithm = a;
+      auto r = search(g, c);
+      REQUIRE(r.status == Ok);
+      REQUIRE(r.path.empty() == std::isinf(best));
+      REQUIRE(r.discovered <= g.cells.size());
+      REQUIRE(std::count_if(r.events.begin(), r.events.end(), [](auto e) {
+                return e.flags & 128;
+              }) == int(!r.path.empty()));
+      if (r.path.empty())
+        continue;
+      REQUIRE(o.validatePathIndependent(r.path, r.cost));
+      if (a == BiBFS)
+        REQUIRE(int(r.path.size()) - 1 == o.oracleUnweightedBfs());
+      else
+        REQUIRE(std::abs(r.cost - best) < 1e-9);
+    }
+  }
+  for (int a : {BiBFS, BiDijkstra}) {
+    SearchConfig c;
+    c.algorithm = a;
+    Grid g{7, 7, 0, 0, std::vector<uint8_t>(49, 1)};
+    REQUIRE(search(g, c).path == std::vector<Index>{0});
+    g.goal = 48;
+    c.maxExpansions = 1;
+    REQUIRE(search(g, c).status == ExpansionLimitExceeded);
+  }
 }

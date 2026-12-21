@@ -36,21 +36,21 @@ function native({ grid, config }: Request, options: object = {}) {
     }).toString(),
   );
 }
-test("50 native and Wasm scenarios including generated terrain", async () => {
+test("80 native and Wasm scenarios including generated terrain", async () => {
   const e = await boot();
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 80; i++) {
     const req = scenario(10 + i, [
-      i % 6,
+      i % 8,
       i % 5,
       i % 3 ? 8 : 4,
       Math.floor(i / 3) % 3,
       i % 3,
       1,
       [1, Math.SQRT2, 0.6, 2.1][i % 4]!,
-      i % 6 === 5 ? 2 : 1,
+      i % 8 === 5 ? 2 : 1,
     ]);
     const gen: Generator = [
-      i % 4,
+      Math.floor(i / 8) % 4,
       String(1234567890123456789n + BigInt(i)),
       35,
       10,

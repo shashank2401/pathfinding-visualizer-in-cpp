@@ -14,7 +14,7 @@ Status validate(const Grid &g, const SearchConfig &c) {
     return StartBlocked;
   if (!g.cells[g.goal])
     return GoalBlocked;
-  if (c.algorithm < BFS || c.algorithm > Weighted || c.heuristic < Octile ||
+  if (c.algorithm < BFS || c.algorithm > BiDijkstra || c.heuristic < Octile ||
       c.heuristic > Zero || c.tie < None || c.tie > CrossProduct ||
       !(c.weight >= 1 && c.weight <= 5) ||
       (c.movement != 4 && c.movement != 8) || c.corner < 0 ||
@@ -24,7 +24,8 @@ Status validate(const Grid &g, const SearchConfig &c) {
   return Ok;
 }
 template <class F>
-void neighbors(const Grid &g, const SearchConfig &c, Index u, F visit) {
+void neighbors(const Grid &g, const SearchConfig &c, Index u, F visit,
+               bool reverse = false) {
   constexpr int dx[] = {0, 1, 0, -1, 1, 1, -1, -1},
                 dy[] = {-1, 0, 1, 0, -1, 1, 1, -1};
   int x = u % g.width, y = u / g.width;
@@ -38,7 +39,8 @@ void neighbors(const Grid &g, const SearchConfig &c, Index u, F visit) {
     if (i >= 4 &&
         (!g.cells[y * g.width + a] + !g.cells[b * g.width + x]) > c.corner)
       continue;
-    visit(v, (i >= 4 ? c.beta : c.alpha) * g.cells[v]);
+    // Backward traversal v <- u charges the original destination u.
+    visit(v, (i >= 4 ? c.beta : c.alpha) * g.cells[reverse ? u : v]);
   }
 }
 OptimalityCheck evaluateOptimality(const Grid &g, const SearchConfig &c) {
@@ -46,7 +48,7 @@ OptimalityCheck evaluateOptimality(const Grid &g, const SearchConfig &c) {
     return {false, IncompatibleConfiguration};
   if (c.algorithm == DFS || c.algorithm == Greedy)
     return {false, AlgorithmNonOptimal};
-  if (c.algorithm == BFS) {
+  if (c.algorithm == BFS || c.algorithm == BiBFS) {
     if ((c.movement == 8 && c.alpha != c.beta) ||
         std::any_of(g.cells.begin(), g.cells.end(),
                     [&](int v) { return v && v != g.cells[g.start]; }))
@@ -210,7 +212,136 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
   }
   return r;
 }
+// Both searches keep independent parents and distances in each direction.
+// The BFS key counts hops. Event g always records actual traversal cost.
+template <bool Record>
+Result bidirectional(const Grid &g, const SearchConfig &c) {
+  Result r;
+  r.status = validate(g, c);
+  if (r.status != Ok)
+    return r;
+  r.optimality = evaluateOptimality(g, c);
+  const bool bfs = c.algorithm == BiBFS;
+  const int w = g.width;
+  using Key = std::pair<double, Index>;
+  struct Side {
+    explicit Side(size_t n)
+        : dist(n, INFINITY), cost(n), parent(n, none), closed(n) {}
+    std::vector<double> dist, cost;
+    std::vector<Index> parent;
+    std::vector<uint8_t> closed;
+    std::queue<Index> level;
+    std::priority_queue<Key, std::vector<Key>, std::greater<>> heap;
+    double minimum(bool bfs) {
+      if (bfs)
+        return level.empty() ? INFINITY : dist[level.front()];
+      while (!heap.empty() && closed[heap.top().second])
+        heap.pop();
+      return heap.empty() ? INFINITY : heap.top().first;
+    }
+  };
+  Side sides[]{Side(g.cells.size()), Side(g.cells.size())};
+  Index open = 0, meet = none;
+  double best = INFINITY;
+  auto emit = [&](int side, Index u, Index parent, EventType type,
+                  double cost) {
+    if constexpr (Record) {
+      if (r.events.size() >= std::min(c.maxEvents, 1000000u)) {
+        r.truncated = true;
+        return;
+      }
+      int dir = parent == none ? 0
+                               : 5 + (int(parent) % w - int(u) % w) +
+                                     3 * (int(parent) / w - int(u) / w);
+      int flags = side | (dir << 1);
+      if (type == PathNode && u == meet)
+        flags |= 128;
+      r.events.push_back({u, type, uint8_t(flags), 0, float(cost), 0});
+    }
+  };
+  auto push = [&](int d, Index v, Index parent, double key, double cost) {
+    Side &s = sides[d];
+    const auto &other = sides[1 - d];
+    bool fresh = std::isinf(s.dist[v]);
+    if (fresh) {
+      if (std::isinf(other.dist[v]))
+        ++r.discovered;
+      r.peak = std::max(r.peak, ++open);
+    }
+    s.dist[v] = key;
+    s.cost[v] = cost;
+    s.parent[v] = parent;
+    if (bfs)
+      s.level.push(v);
+    else
+      s.heap.emplace(key, v);
+    emit(d, v, parent, fresh ? Discover : Relax, cost);
+    if (key + other.dist[v] < best) {
+      best = key + other.dist[v];
+      meet = v;
+    }
+  };
+  push(0, g.start, none, 0, 0);
+  push(1, g.goal, none, 0, 0);
+  for (;;) {
+    double a = sides[0].minimum(bfs), b = sides[1].minimum(bfs);
+    // Tentative intersections are upper bounds, never a first-touch exit.
+    if (a + b >= best)
+      break;
+    auto left = sides[0].level.size(), right = sides[1].level.size();
+    int d = bfs && left != right ? left > right : a > b;
+    Side &s = sides[d];
+    // Freeze the current level before adding any children.
+    size_t batch = bfs ? s.level.size() : 1;
+    while (batch--) {
+      if (r.expanded >= c.maxExpansions) {
+        r.status = ExpansionLimitExceeded;
+        r.optimality = {false, BudgetExceeded};
+        return r;
+      }
+      Index u;
+      if (bfs) {
+        u = s.level.front();
+        s.level.pop();
+      } else {
+        u = s.heap.top().second;
+        s.heap.pop();
+      }
+      --open;
+      ++r.expanded;
+      s.closed[u] = 1;
+      emit(d, u, s.parent[u], Expand, s.cost[u]);
+      neighbors(
+          g, c, u,
+          [&](Index v, double step) {
+            const double next = s.dist[u] + (bfs ? 1 : step);
+            if (!s.closed[v] && next < s.dist[v])
+              push(d, v, u, next, s.cost[u] + step);
+          },
+          d == 1);
+    }
+  }
+  if (meet == none)
+    return r;
+  for (Index v = meet; v != none; v = sides[0].parent[v])
+    r.path.push_back(v);
+  std::reverse(r.path.begin(), r.path.end());
+  for (Index v = sides[1].parent[meet]; v != none; v = sides[1].parent[v])
+    r.path.push_back(v);
+  Index prev = none;
+  for (Index v : r.path) {
+    if (prev != none)
+      r.cost += (prev % w != v % w && prev / w != v / w ? c.beta : c.alpha) *
+                g.cells[v];
+    emit(0, v, prev, PathNode, r.cost);
+    prev = v;
+  }
+  return r;
+}
 Result search(const Grid &g, const SearchConfig &c) {
+  if (c.algorithm == BiBFS || c.algorithm == BiDijkstra)
+    return c.recordEvents ? bidirectional<true>(g, c)
+                          : bidirectional<false>(g, c);
   return c.recordEvents ? solve<true>(g, c) : solve<false>(g, c);
 }
 Timing benchmark(const Grid &g, SearchConfig c) {

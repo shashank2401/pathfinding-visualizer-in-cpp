@@ -5,7 +5,16 @@
 namespace pf {
 using Index = uint32_t;
 constexpr Index none = UINT32_MAX;
-enum Algorithm { BFS, DFS, Dijkstra, AStar, Greedy, Weighted };
+enum Algorithm {
+  BFS,
+  DFS,
+  Dijkstra,
+  AStar,
+  Greedy,
+  Weighted,
+  BiBFS,
+  BiDijkstra
+};
 enum Heuristic { Octile, Euclidean, Manhattan, Chebyshev, Zero };
 enum CornerPolicy { Never, AtMostOneObstacle, Always };
 enum Tie { None, HigherG, CrossProduct };
@@ -23,7 +32,8 @@ enum EventType : uint8_t { Discover, Relax, Expand, PathNode };
 struct SearchEvent {
   Index cell;
   EventType type;
-  uint8_t flags;
+  uint8_t
+      flags; // bit 0 backward, bits 1–4 parent direction, bit 7 meeting point
   uint16_t line;
   float g, h;
 };

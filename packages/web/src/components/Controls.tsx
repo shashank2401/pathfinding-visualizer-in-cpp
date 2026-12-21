@@ -29,6 +29,8 @@ export const algorithms = [
   "A* Search",
   "Greedy best-first",
   "Weighted A*",
+  "Bidirectional BFS",
+  "Bidirectional Dijkstra",
 ];
 export const heuristics = [
   "Octile",
@@ -163,7 +165,7 @@ export function Algorithm({
         value={c[0]}
         onChange={(v) => set(0, v)}
       />
-      {c[0] >= 3 && (
+      {c[0] >= 3 && c[0] <= 5 && (
         <Choice
           label="Heuristic"
           value={c[1]}
@@ -462,7 +464,14 @@ export function Inspector({ pane = 0 }: { pane?: number }) {
           <div>
             ({i % g.width}, {Math.floor(i / g.width)}) ·{" "}
             {g.cells[i]
-              ? ["Unseen", "Frontier", "Visited", "Path"][t?.state[i] ?? 0]
+              ? [
+                  "Unseen",
+                  "Frontier",
+                  "Visited",
+                  "Path",
+                  "Reverse frontier",
+                  "Reverse visited",
+                ][t?.state[i] ?? 0]
               : "Wall"}{" "}
             · Weight {g.cells[i]}
           </div>
@@ -476,8 +485,16 @@ export function Inspector({ pane = 0 }: { pane?: number }) {
                 : undefined,
             )}
           </div>
+          {config[0] >= 6 && (
+            <p>Blue from start · Purple from goal · Ring at meeting point</p>
+          )}
           {v && (
             <p>
+              {v.backward
+                ? "Backward · cost to goal · "
+                : v.meeting
+                  ? "Meeting point · "
+                  : ""}
               Parent {v.parent} · Seen #{v.first} · Expanded{" "}
               {v.expanded ? "#" + v.expanded : "—"}
             </p>

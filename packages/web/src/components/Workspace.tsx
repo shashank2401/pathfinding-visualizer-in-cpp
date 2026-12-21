@@ -238,16 +238,25 @@ export function Zoom() {
   );
 }
 export function Legend() {
+  const dual = useLab(
+    (s) => s.config[0] >= 6 || (s.compare && s.other[0] >= 6),
+  );
   return (
-    <div className="legend">
-      {["Start", "Goal", "Wall", "Weight", "Frontier", "Visited", "Path"].map(
-        (v, i) => (
-          <span key={v}>
-            <i>{i < 2 ? v[0] : ""}</i>
-            {v}
-          </span>
-        ),
-      )}
+    <div className={dual ? "legend dual" : "legend"}>
+      {[
+        "Start",
+        "Goal",
+        "Wall",
+        "Weight",
+        dual ? "Forward" : "Frontier",
+        dual ? "Backward" : "Visited",
+        "Path",
+      ].map((v, i) => (
+        <span key={v}>
+          <i>{i < 2 ? v[0] : ""}</i>
+          {v}
+        </span>
+      ))}
     </div>
   );
 }

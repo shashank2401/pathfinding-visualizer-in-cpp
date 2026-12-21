@@ -10,6 +10,10 @@ Draw walls, drag the green S and red G, and choose **Run search**. Use **Weight*
 
 **Learn** opens interactive counterexamples and a guide. **Scenarios** stores up to 50 named maps locally and imports or exports v1 JSON up to 2 MiB. Sites can lose this data if browser storage is cleared. Export PNG at the displayed position or export metrics after playback finishes. **Share** puts the map and both configurations in a compressed URL fragment. Use JSON for links longer than 4,000 characters.
 
+## Extensions on v2-development
+
+Bidirectional BFS expands whole layers and minimizes hops. Bidirectional Dijkstra prices reversed edges using the original destination and certifies the cheapest connection from both queue minima. Blue shows forward search and purple shows reverse search. A ring marks the chosen meeting point during path reconstruction. Reverse g values give cost toward the goal along the recorded chain. Discovery counts unique cells, expansions count work in both directions, and peak frontier counts pending entries across both searches.
+
 ## Controls
 
 | Action | Keyboard or pointer |

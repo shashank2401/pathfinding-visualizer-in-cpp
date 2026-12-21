@@ -7,6 +7,8 @@ export class KeyframeCache {
   cursor = 0;
   stride: number;
   goalStep = 0;
+  meeting = -1;
+  meetingStep = 0;
   pathStep = 0;
   times = new Map<number, number[]>();
   constructor(
@@ -23,7 +25,12 @@ export class KeyframeCache {
     for (let i = 0; i < run.count; i++) {
       if (i % this.stride === 0) this.frames.push(this.state.slice());
       const id = this.apply(i);
-      if (id === goal && !this.goalStep) this.goalStep = i + 1;
+      const flags = this.view.getUint8(i * 16 + 5);
+      if (flags & 128) {
+        this.meeting = id;
+        this.meetingStep = i + 1;
+      }
+      if (id === goal && !(flags & 1) && !this.goalStep) this.goalStep = i + 1;
       if (this.type(i) === 3 && !this.pathStep) this.pathStep = i + 1;
       const list = this.times.get(id);
       if (list) list.push(i);
@@ -40,7 +47,9 @@ export class KeyframeCache {
   apply(i: number) {
     const id = this.cell(i),
       type = this.type(i);
-    this.state[id] = type < 2 ? 1 : type === 2 ? 2 : 3;
+    let state = type < 2 ? 1 : type === 2 ? 2 : 3;
+    if (type !== 3 && this.view.getUint8(i * 16 + 5) & 1) state += 3;
+    this.state[id] = state;
     return id;
   }
   seek(t: number) {
@@ -64,8 +73,10 @@ export class KeyframeCache {
       expanded: (times!.find((t) => this.type(t) === 2) ?? -1) + 1,
       g: this.view.getFloat32(p + 8, true),
       h: this.view.getFloat32(p + 12, true),
+      backward: !!(this.view.getUint8(p + 5) & 1),
+      meeting: !!(this.view.getUint8(p + 5) & 128),
       parent: ["—", "↖", "↑", "↗", "←", "•", "→", "↙", "↓", "↘"][
-        this.view.getUint8(p + 5) >> 1
+        (this.view.getUint8(p + 5) >> 1) & 15
       ],
     };
   }
