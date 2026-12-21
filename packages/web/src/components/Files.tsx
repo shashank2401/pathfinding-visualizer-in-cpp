@@ -24,7 +24,7 @@ import {
   encodeUrl,
   message,
 } from "../engine/scenario";
-function download(blob: Blob, name: string) {
+export function download(blob: Blob, name: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;

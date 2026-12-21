@@ -221,7 +221,12 @@ function Table({ compact = false }: { compact?: boolean }) {
     : [headers, ...rows];
   return (
     <div className="comparison">
-      <div className="table-wrap">
+      <div
+        className="table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label="Comparison results"
+      >
         <table>
           <thead>
             <tr>

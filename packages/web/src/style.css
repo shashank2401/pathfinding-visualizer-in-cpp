@@ -1307,3 +1307,132 @@ h3 {
     left: 2px;
   }
 }
+.sheet:has(.bench) {
+  width: min(1080px, 96%);
+}
+.bench {
+  display: grid;
+  grid-template-columns: 275px minmax(0, 1fr);
+}
+.bench fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px 18px;
+  border-right: 1px solid var(--line);
+}
+.bench legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.bench h3 {
+  margin-top: 10px;
+}
+.bench .sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bench label:has(input[type="checkbox"]) {
+  justify-content: start;
+  gap: 6px;
+  min-height: 22px;
+}
+.bench :is(select, input[type="number"]) {
+  width: 126px;
+  min-width: 0;
+}
+.bench progress {
+  width: 100%;
+  accent-color: var(--blue);
+}
+.bench .row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.bench .table-wrap {
+  max-height: 44dvh;
+}
+.bench th,
+.bench td {
+  padding: 8px;
+}
+.bench thead {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+.bench td svg {
+  width: 100%;
+  height: 5px;
+  margin-top: 5px;
+}
+.bench-empty {
+  margin: auto;
+  text-align: center;
+  padding: 30px;
+  max-width: 390px;
+}
+.bench-empty svg {
+  width: 38px;
+  height: 38px;
+  margin: auto;
+  color: var(--blue);
+}
+.bench p {
+  line-height: 1.6;
+}
+@media (max-width: 970px) {
+  nav button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  header nav button svg {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .bench {
+    display: flex;
+    flex-direction: column;
+  }
+  .bench section {
+    order: -1;
+  }
+  .bench .table-wrap {
+    max-height: 38dvh;
+  }
+  .bench-empty {
+    display: none;
+  }
+  .bench fieldset {
+    border: none;
+  }
+  .bench fieldset input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 460px) {
+  header nav button {
+    font-size: 11px;
+    padding: 0 2px;
+  }
+}
+.bench button.primary {
+  color: white;
+}
+.bench progress {
+  height: 6px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.bench progress::-webkit-progress-value {
+  background: var(--blue);
+}
+.bench progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.bench .table-wrap {
+  max-height: 49dvh;
+}

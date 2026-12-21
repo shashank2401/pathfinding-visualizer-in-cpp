@@ -1,3 +1,4 @@
+import { bench, type Suite } from "./engine/suite";
 import create from "./wasm/pf_engine";
 import { Engine, type Request, type Generator } from "./wasm/client";
 const start = performance.now();
@@ -6,10 +7,16 @@ const loading = create({
 }).then((module) => new Engine(module));
 self.onmessage = async ({
   data,
-}: MessageEvent<Request & { action: string; generator: Generator }>) => {
+}: MessageEvent<
+  Request & { action: string; generator: Generator; suite: Suite }
+>) => {
   const { id } = data;
   try {
     const engine = await loading;
+    if (data.action === "suite") {
+      bench(engine, data.suite, (rows) => self.postMessage({ id, rows }));
+      return;
+    }
     if (data.action === "check") {
       self.postMessage({ id, reason: engine.reason(data) });
       return;

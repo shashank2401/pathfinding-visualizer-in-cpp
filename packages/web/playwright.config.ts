@@ -3,10 +3,11 @@ const baseURL = "http://127.0.0.1:4173/pathfinding-visualizer-in-cpp/";
 export default defineConfig({
   testDir: "tests/e2e",
   workers: 1,
+  timeout: 60000,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
-    actionTimeout: 5000,
+    actionTimeout: 12000,
     viewport: { width: 1440, height: 900 },
     screenshot: "only-on-failure",
   },

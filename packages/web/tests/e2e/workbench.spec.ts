@@ -89,6 +89,7 @@ test("3 • Pause, step, scrub, pin and check mathematical warnings", async ({
   await expect(p.getByText(/Manhattan can overestimate/)).toBeVisible();
   await p.getByLabel("Heuristic", { exact: true }).selectOption("0");
   await p.getByLabel("Algorithm", { exact: true }).selectOption("2");
+  await p.getByLabel("Playback speed").press("Home");
   await button(p, "Run search").click();
   await button(p, "Pause").click();
   const timeline = p.getByLabel("Timeline");
@@ -107,6 +108,7 @@ test("3 • Pause, step, scrub, pin and check mathematical warnings", async ({
 test("4 • No-path state appears only at the end", async ({ page: p }, info) => {
   await drag(p, 20, 0, 20, 24);
   await p.getByLabel("Algorithm", { exact: true }).selectOption("2");
+  await p.getByLabel("Playback speed").press("Home");
   await button(p, "Run search").click();
   await button(p, "Pause").click();
   await expect(p.getByText(/No Path Found/)).toHaveCount(0);
@@ -149,6 +151,7 @@ test("5 • Compare optimal searches and synchronize by percent", async ({
   page: p,
 }, info) => {
   await button(p, "Compare").click();
+  await p.getByLabel("Playback speed").press("Home");
   await button(p, "Run search").click();
   await button(p, "Pause").click();
   await p.getByLabel("Sync", { exact: true }).selectOption("1");
@@ -474,4 +477,37 @@ test("Diff shows expanded sets at the current step", async ({
   await button(p, "Jump to end").click();
   await button(p, "Diff").click();
   expect((await colors())[0]).not.toContain(0x2563eb);
+});
+test("Cancel a suite, rerun in isolation and export all measurements", async ({
+  page: p,
+}, info) => {
+  await button(p, "Benchmark").click();
+  const dlg = p.getByRole("dialog");
+  await dlg.getByLabel("Seeds per size").fill("100");
+  await dlg.getByLabel("Seeds per size").blur();
+  await button(p, "Run benchmark").click();
+  await button(p, "Cancel benchmark").click();
+  await expect(dlg.getByRole("status")).toContainText("Cancelled");
+  await dlg.getByLabel("Seeds per size").fill("2");
+  await dlg.getByLabel("Seeds per size").blur();
+  await button(p, "Run benchmark").click();
+  await expect(dlg.getByRole("status")).toContainText("Complete · 6 / 6", {
+    timeout: 20000,
+  });
+  await expect(dlg.locator("tbody tr")).toHaveCount(9);
+  await expect(dlg.locator("tbody svg")).toHaveCount(18);
+  await shot(p, info, "benchmark");
+  await axe(p);
+  if (info.project.name !== "esr") {
+    const [d] = await Promise.all([
+      p.waitForEvent("download"),
+      button(p, "Export CSV").click(),
+    ]);
+    const { readFile } = await import("node:fs/promises");
+    const data = await readFile(await d.path(), "utf8");
+    expect(data.split("\r\n")).toHaveLength(19);
+    expect(data).toContain("Dijkstra");
+  }
+  await button(p, "Close").click();
+  await expect(button(p, "Run search")).toBeEnabled();
 });

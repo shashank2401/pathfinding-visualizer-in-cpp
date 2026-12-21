@@ -1,3 +1,4 @@
+import { Benchmark } from "./components/Benchmark";
 import { Files } from "./components/Files";
 import { preferences, decodeUrl, restore, message } from "./engine/scenario";
 import { createRoot } from "react-dom/client";
@@ -126,6 +127,7 @@ function App() {
           >
             <Learn />
           </Modal>
+          <Benchmark />
         </nav>
         <div className="actions">
           <span role="status" className="status">

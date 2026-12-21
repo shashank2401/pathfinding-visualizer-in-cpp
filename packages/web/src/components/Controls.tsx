@@ -1,3 +1,4 @@
+import { mapNames } from "../engine/suite";
 import { useState, useEffect, useReducer } from "react";
 import {
   ShieldCheck,
@@ -332,15 +333,7 @@ export function Generate() {
       <Choice
         label="Map type"
         value={gen[0]}
-        options={[
-          "Random walls",
-          "Backtracking maze",
-          "Division maze",
-          "Weighted terrain",
-          "Prim’s maze",
-          "Kruskal’s maze",
-          "Cellular caves",
-        ]}
+        options={mapNames}
         onChange={(v) => set({ 0: v })}
       />
       <div className="row">

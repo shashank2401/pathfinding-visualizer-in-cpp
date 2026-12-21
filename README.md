@@ -12,6 +12,8 @@ Draw walls, drag the green S and red G, and choose **Run search**. Use **Weight*
 
 ## Extensions on v2-development
 
+**Benchmark** runs one dedicated Worker across 1–100 seeds per size. Each map uses opposite corners, geometric 8-way movement, no corner cutting, 25% random wall density where applicable, no braiding or ridges and guaranteed connectivity. The charts show median expanded nodes and compute time. The table includes timing IQR across seeds and the median cost ratio against Dijkstra. Export the per-map CSV or JSON before closing. Cancel terminates the Worker.
+
 The generator menu also includes randomized Prim and Kruskal mazes and cellular caves. Caves retain the largest four-connected room and connect both endpoints.
 
 Bidirectional BFS expands whole layers and minimizes hops. Bidirectional Dijkstra prices reversed edges using the original destination and certifies the cheapest connection from both queue minima. Blue shows forward search and purple shows reverse search. A ring marks the chosen meeting point during path reconstruction. Reverse g values give cost toward the goal along the recorded chain. Discovery counts unique cells, expansions count work in both directions, and peak frontier counts pending entries across both searches.
