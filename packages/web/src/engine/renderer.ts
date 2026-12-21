@@ -1,0 +1,211 @@
+import { clamp, read } from "./editor";
+import { player, type KeyframeCache } from "./playback";
+export function layout(el: HTMLElement) {
+  const { grid: g, view: v } = read();
+  const w = el.clientWidth,
+    h = el.clientHeight;
+  const s = Math.min(w / g.width, h / g.height) * v.zoom;
+  return {
+    s,
+    x: (w - s * g.width) / 2 + v.x * w,
+    y: (h - s * g.height) / 2 + v.y * h,
+    w,
+    h,
+  };
+}
+export function cellAt(el: HTMLElement, x: number, y: number) {
+  const rect = el.getBoundingClientRect(),
+    l = layout(el),
+    g = read().grid;
+  const a = Math.floor((x - rect.left - l.x) / l.s),
+    b = Math.floor((y - rect.top - l.y) / l.s);
+  return a < 0 || a >= g.width || b < 0 || b >= g.height ? -1 : b * g.width + a;
+}
+export function zoom(el: HTMLElement, factor: number, cx = 0, cy = 0) {
+  const { view: v } = read(),
+    z = clamp(v.zoom * factor, 0.25, 8),
+    r = z / v.zoom;
+  const x = cx / el.clientWidth,
+    y = cy / el.clientHeight;
+  return { zoom: z, x: x + (v.x - x) * r, y: y + (v.y - y) * r };
+}
+export function renderer(el: HTMLElement, pane: number) {
+  const layers = Array.from(el.querySelectorAll("canvas")).map((c) =>
+    c.getContext("2d")!,
+  );
+  const base = layers[0]!,
+    search = layers[1]!,
+    path = layers[2]!,
+    overlay = layers[3]!;
+  const { grid: g, dark } = read();
+  const { s, x, y, w, h } = layout(el);
+  const d = devicePixelRatio;
+  for (const c of layers) {
+    c.canvas.width = Math.round(w * d);
+    c.canvas.height = Math.round(h * d);
+    c.setTransform(d, 0, 0, d, 0, 0);
+  }
+  const wall = dark ? "#cbd5e1" : "#1e293b",
+    floor = dark ? "#161d27" : "white";
+  const colors = dark
+    ? ["", "#0284c7", "#164e63", "#34d399"]
+    : ["", "#38bdf8", "#bae6fd", "#6ee7b7"];
+  const X = (i: number) => x + (i % g.width) * s,
+    Y = (i: number) => y + Math.floor(i / g.width) * s;
+  const gap = s >= 6 ? 1 / d : 0;
+  function square(c: CanvasRenderingContext2D, i: number, color: string) {
+    const a = Math.round(X(i) * d) / d,
+      b = Math.round(Y(i) * d) / d;
+    c.fillStyle = color;
+    c.fillRect(
+      a + gap,
+      b + gap,
+      Math.round((X(i) + s) * d) / d - a - gap,
+      Math.round((Y(i) + s) * d) / d - b - gap,
+    );
+  }
+  base.fillStyle = dark ? "#2e3a4a" : "#dbe3ee";
+  base.fillRect(x, y, s * g.width + gap, s * g.height + gap);
+  base.textAlign = "center";
+  base.textBaseline = "middle";
+  base.font = "600 " + Math.min(14, s * 0.42) + "px monospace";
+  g.cells.forEach((v, i) => {
+    const tone = clamp(v, 1, 20);
+    square(
+      base,
+      i,
+      v === 0
+        ? wall
+        : v === 1
+          ? floor
+          : "hsl(39 87% " + (dark ? 14 + tone : 95 - tone * 2) + "%)",
+    );
+    if (v > 1 && s >= 16) {
+      base.fillStyle = dark ? "white" : "#442807";
+      base.fillText(String(v), X(i) + s / 2, Y(i) + s / 2);
+    }
+  });
+  const marker = (id: number, label: string, color: string) => {
+    const cx = X(id) + s / 2,
+      cy = Y(id) + s / 2,
+      r = clamp(s * 0.47, 5, 24);
+    path.fillStyle = color;
+    path.strokeStyle = "white";
+    path.lineWidth = 1.5;
+    path.beginPath();
+    path.arc(cx, cy, r, 0, Math.PI * 2);
+    path.fill();
+    path.stroke();
+    path.font = "bold " + Math.max(9, r * 1.25) + "px Inter, sans-serif";
+    path.textAlign = "center";
+    path.textBaseline = "middle";
+    path.fillStyle = "white";
+    path.fillText(label, cx, cy + 0.5);
+  };
+  const bitmap = document.createElement("canvas");
+  bitmap.width = g.width;
+  bitmap.height = g.height;
+  const temp = bitmap.getContext("2d")!;
+  const rgba = colors.map((color) => parseInt(color.slice(1), 16));
+  function draw(t: KeyframeCache | undefined, from: number) {
+    if (from < 0) search.clearRect(0, 0, w, h);
+    if (t && from < 0 && s <= 4) {
+      const image = temp.createImageData(g.width, g.height);
+      t.state.forEach((v, i) => {
+        if (!v) return;
+        const c = rgba[v]!,
+          p = 4 * i;
+        image.data[p] = c >> 16;
+        image.data[p + 1] = (c >> 8) & 255;
+        image.data[p + 2] = c & 255;
+        image.data[p + 3] = 255;
+      });
+      temp.putImageData(image, 0, 0);
+      search.imageSmoothingEnabled = false;
+      search.drawImage(bitmap, x, y, s * g.width, s * g.height);
+    } else if (t && from < 0)
+      t.state.forEach((v, i) => {
+        if (v) square(search, i, colors[v]!);
+      });
+    else if (t)
+      for (let j = from; j < t.cursor; j++) {
+        const i = t.cell(j);
+        square(search, i, colors[t.state[i]!]!);
+      }
+    path.clearRect(0, 0, w, h);
+    if (t && t.cursor) {
+      const done = t.cursor === t.run.count;
+      const len = done
+        ? t.run.path.length
+        : t.pathStep
+          ? Math.max(0, t.cursor - t.pathStep + 1)
+          : 0;
+      if (len) {
+        path.strokeStyle = dark ? "#6ee7b7" : "#047857";
+        path.lineWidth = clamp(s * 0.21, 1.6, 8);
+        path.lineJoin = "round";
+        path.beginPath();
+        for (const i of t.run.path.subarray(0, len))
+          path.lineTo(X(i) + s / 2, Y(i) + s / 2);
+        path.stroke();
+      } else if (!done) {
+        const i = t.cell(t.cursor - 1);
+        path.strokeStyle = "#f97316";
+        path.lineWidth = 2;
+        path.strokeRect(X(i) + 1, Y(i) + 1, s - 2, s - 2);
+      } else if (!t.run.status) {
+        path.strokeStyle = "#f97316";
+        path.lineWidth = 1.5;
+        t.state.forEach((v, i) => {
+          if (
+            v &&
+            [i - 1, i + 1, i - g.width, i + g.width].some(
+              (j) => g.cells[j] === 0,
+            )
+          )
+            path.strokeRect(X(i) + 1, Y(i) + 1, s - 2, s - 2);
+        });
+      }
+    }
+    marker(g.start, "S", "#15803d");
+    marker(g.goal, "G", "#dc2626");
+  }
+  function hover() {
+    const { hover, pin, size, tool } = read();
+    overlay.clearRect(0, 0, w, h);
+    for (const i of [pin, hover])
+      if (i >= 0 && i < g.cells.length) {
+        const n =
+          i === pin || !["Wall", "Weight", "Erase"].includes(tool) ? 1 : size;
+        const offset = Math.floor((n - 1) / 2) * s;
+        overlay.strokeStyle = i === pin ? "#f97316" : "#2563eb";
+        overlay.lineWidth = 2;
+        overlay.strokeRect(
+          X(i) - offset + 1,
+          Y(i) - offset + 1,
+          n * s - 2,
+          n * s - 2,
+        );
+      }
+  }
+  player.painters.set(pane, draw);
+  draw(player.traces[pane], -1);
+  hover();
+  const unsub = subscribeHover(hover);
+  return () => {
+    unsub();
+    player.painters.delete(pane);
+  };
+}
+import { useLab } from "./editor";
+function subscribeHover(fn: () => void) {
+  return useLab.subscribe((s, prev) => {
+    if (
+      s.hover !== prev.hover ||
+      s.pin !== prev.pin ||
+      s.tool !== prev.tool ||
+      s.size !== prev.size
+    )
+      fn();
+  });
+}

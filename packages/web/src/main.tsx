@@ -1,65 +1,108 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState } from "react";
-import type { Result } from "./wasm/client";
+import { Moon, Sun, Route, Keyboard, Compass, X } from "lucide-react";
+import { useLab, read, update, fit, travel } from "./engine/editor";
+import { player } from "./engine/playback";
+import { boot, check, reset } from "./engine/workerPool";
+import { Dock, jump, togglePlay } from "./components/Dock";
+import { Explore, Modal, Help } from "./components/Workspace";
 import "./style.css";
-const worker = new Worker(new URL("./search.worker.ts", import.meta.url), {
-  type: "module",
+useLab.subscribe((s, prev) => {
+  if (s.dark !== prev.dark)
+    document.documentElement.classList.toggle("dark", s.dark);
+  if (s.speed !== prev.speed) player.speed = s.speed;
+  if (s.revision !== prev.revision || s.config !== prev.config) {
+    reset();
+    update({ reason: -1 });
+    check();
+  }
 });
-const cells = new Uint8Array(400).fill(1);
+window.addEventListener("keydown", (e) => {
+  if (
+    e.defaultPrevented ||
+    document.querySelector("[role=dialog]") ||
+    (e.target as Element)?.closest("input,textarea,select")
+  )
+    return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (k !== "z" && k !== "y") return;
+    travel(k === "y" || e.shiftKey);
+  } else if (k === "f" || k === "0") update({ view: fit });
+  else if (k === "escape") update({ pin: -1, error: "" });
+  else if (
+    k === " " &&
+    !(e.target instanceof HTMLButtonElement) &&
+    read().ready
+  )
+    togglePlay();
+  else if (k === "arrowright" || k === "arrowleft")
+    jump(player.cursor + (k === "arrowright" ? 1 : -1));
+  else if (k === "end" || k === "home") jump(k === "end" ? player.total : 0);
+  else return;
+  e.preventDefault();
+});
 function App() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [label, setLabel] = useState("Loading");
-  useEffect(() => {
-    const ctx = ref.current!.getContext("2d")!;
-    function paint(i: number, color: string) {
-      ctx.fillStyle = color;
-      ctx.fillRect((i % 20) * 24, Math.floor(i / 20) * 24, 23, 23);
-    }
-    cells.forEach((v, i) => paint(i, v ? "#eee" : "#222"));
-    worker.onmessage = ({ data }) => {
-      if (data.ready) {
-        setLabel("Ready");
-        return;
-      }
-      const r: Result = data.result;
-      const events = new DataView(r.events);
-      for (let i = 0; i < r.count; i++)
-        paint(events.getUint32(i * 16, true), "#abe");
-      r.path.forEach((i) => paint(i, "#fc0"));
-      setLabel(r.path.length ? "Cost " + r.cost : "No Path Found");
-    };
-  }, []);
+  const dark = useLab((s) => s.dark),
+    ready = useLab((s) => s.ready),
+    error = useLab((s) => s.error),
+    busy = useLab((s) => s.busy);
   return (
-    <main className="p-8">
-      <h1>Pathfinding Visualizer</h1>
-      <canvas
-        ref={ref}
-        width={480}
-        height={480}
-        onClick={(e) => {
-          const { offsetX: x, offsetY: y } = e.nativeEvent;
-          const i = Math.floor(y / 24) * 20 + Math.floor(x / 24);
-          if (i > 0 && i < 399) {
-            cells[i] = 1 - cells[i]!;
-            const ctx = e.currentTarget.getContext("2d")!;
-            ctx.fillStyle = cells[i] ? "#eee" : "#222";
-            ctx.fillRect((i % 20) * 24, Math.floor(i / 20) * 24, 23, 23);
-          }
-        }}
-      />
-      <button
-        onClick={() =>
-          worker.postMessage({
-            id: 1,
-            grid: { width: 20, height: 20, start: 0, goal: 399, cells },
-            config: [2, 0, 8, 0, 1, 1, Math.SQRT2, 1],
-          })
-        }
-      >
-        Run Dijkstra
-      </button>
-      <p>{label}</p>
-    </main>
+    <>
+      <header>
+        <h1>
+          <span>
+            <Route />
+          </span>
+          Pathfinding Lab
+        </h1>
+        <nav>
+          <button aria-current="page">
+            <Compass />
+            Explore
+          </button>
+        </nav>
+        <div className="actions">
+          <span role="status" className="status">
+            {busy ? "Working" : ready ? "Ready" : "Loading engine"}
+          </span>
+          <Modal cls="desktop" label="Keyboard shortcuts" button={<Keyboard />}>
+            <Help />
+          </Modal>
+          <button
+            aria-label={dark ? "Light theme" : "Dark theme"}
+            onClick={() => update({ dark: !dark })}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        </div>
+      </header>
+      <div className="workspace">
+        <Explore />
+      </div>
+      <Dock />
+      {error && (
+        <div role="alert" className="error">
+          {error}
+          {!ready && (
+            <button
+              onClick={() => {
+                update({ error: "" });
+                boot();
+              }}
+            >
+              Retry
+            </button>
+          )}
+          <button
+            aria-label="Dismiss error"
+            onClick={() => update({ error: "" })}
+          >
+            <X />
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+boot();
