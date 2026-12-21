@@ -1,0 +1,14 @@
+export interface Module {
+  HEAPU8: Uint8Array<ArrayBuffer>;
+  HEAPF64: Float64Array;
+  _pf_create_context(): number;
+  _pf_destroy_context(p: number): void;
+  _pf_configure(...params: number[]): number;
+  _pf_run_search(p: number): number;
+  _pf_alloc(size: number): number;
+  _pf_free(p: number): void;
+}
+export default function create(options: {
+  locateFile?: () => string;
+  wasmBinary?: Uint8Array;
+}): Promise<Module>;

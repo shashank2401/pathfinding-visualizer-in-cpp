@@ -1,0 +1,53 @@
+#pragma once
+#include <cstdint>
+#include <numbers>
+#include <vector>
+namespace pf {
+using Index = uint32_t;
+constexpr Index none = UINT32_MAX;
+enum Algorithm { BFS, DFS, Dijkstra, AStar, Greedy, Weighted };
+enum Heuristic { Octile, Euclidean, Manhattan, Chebyshev, Zero };
+enum CornerPolicy { Never, AtMostOneObstacle, Always };
+enum Tie { None, HigherG, CrossProduct };
+enum Status {
+  Ok,
+  InvalidGrid,
+  StartBlocked,
+  GoalBlocked,
+  IncompatibleConfig,
+  ExpansionLimitExceeded,
+  MemoryLimitExceeded,
+  InternalError
+};
+enum EventType : uint8_t { Discover, Relax, Expand, PathNode };
+struct SearchEvent {
+  Index cell;
+  EventType type;
+  uint8_t flags;
+  uint16_t line;
+  float g, h;
+};
+static_assert(sizeof(SearchEvent) == 16);
+struct Grid {
+  int width, height;
+  Index start, goal;
+  std::vector<uint8_t> cells;
+};
+struct SearchConfig {
+  int algorithm = Dijkstra, heuristic = Octile, movement = 8, corner = Never,
+      tie = HigherG;
+  double alpha = 1, beta = std::numbers::sqrt2, weight = 1;
+  Index maxEvents = 1000000, maxExpansions = 2000000;
+  bool recordEvents = true;
+};
+struct Result {
+  Status status = Ok;
+  double cost = 0;
+  Index expanded = 0, discovered = 0, peak = 0;
+  bool truncated = false;
+  std::vector<Index> path;
+  std::vector<SearchEvent> events;
+};
+Status validate(const Grid &, const SearchConfig &);
+Result search(const Grid &, const SearchConfig &);
+} // namespace pf

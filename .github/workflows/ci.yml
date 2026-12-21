@@ -1,0 +1,44 @@
+name: Verify v2
+on:
+  push:
+    branches: [v2-development]
+  pull_request:
+    branches: [v2-development]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: emscripten-core/setup-emsdk@v15
+        with:
+          version: '5.0.1'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/web/package-lock.json
+      - run: |
+          cmake --preset native-asan
+          cmake --build --preset native-asan
+          ctest --preset native-asan --output-on-failure
+          cmake --preset native-release
+          cmake --build --preset native-release --target pf_cli
+          ./scripts/build-wasm.sh
+      - working-directory: packages/web
+        run: |
+          npm ci
+          npm run lint
+          npm run test:ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-review
+          path: |
+            packages/web/dist
+            packages/web/playwright-report
+            packages/web/test-results
