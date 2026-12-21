@@ -75,7 +75,7 @@ export class Engine {
     const i = this.m._pf_run_benchmark(this.p) / 8;
     return { median: this.m.HEAPF64[i]!, iqr: this.m.HEAPF64[i + 1]! };
   }
-  run(req: Request) {
+  run(req: Request, teaching = false) {
     this.configure(req);
     const m = this.m;
     const i = m._pf_run_search(this.p) / 8;
@@ -85,6 +85,9 @@ export class Engine {
     const copy = (offset: number, size: number) =>
       m.HEAPU8.slice(get(offset), get(offset) + size).buffer;
     const result = {
+      ...(teaching && get(12)
+        ? { estimates: new Float32Array(copy(11, get(12) * 4)) }
+        : {}),
       status: get(0),
       reason: get(10),
       cost: get(1),

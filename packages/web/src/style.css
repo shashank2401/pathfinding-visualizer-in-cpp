@@ -1436,3 +1436,25 @@ h3 {
 .bench .table-wrap {
   max-height: 49dvh;
 }
+.teaching li {
+  padding: 5px 6px;
+  font:
+    11px JetBrains,
+    monospace;
+  list-style: decimal inside;
+  border-radius: 4px;
+}
+.teaching li[aria-current] {
+  background: var(--soft);
+  color: var(--blue);
+  font-weight: 700;
+}
+.teaching label {
+  justify-content: start;
+}
+.teaching p {
+  font-size: 11px;
+}
+.teaching details[open] > p {
+  margin-top: 3px;
+}

@@ -39,6 +39,8 @@ EMSCRIPTEN_KEEPALIVE double *pf_run_search(Context *p) {
   a[8] = r.events.size();
   a[9] = uintptr_t(r.events.data());
   a[10] = r.optimality.reason;
+  a[11] = uintptr_t(r.estimates.data());
+  a[12] = r.estimates.size();
   return a;
 }
 

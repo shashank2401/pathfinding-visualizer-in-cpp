@@ -68,6 +68,16 @@ OptimalityCheck evaluateOptimality(const Grid &g, const SearchConfig &c) {
   return {true, Guaranteed};
 }
 
+// Stable teaching steps shared with the playback panel.
+static uint16_t lineFor(EventType type, Index parent) {
+  if (type == PathNode)
+    return 5;
+  if (type == Expand)
+    return 2;
+  if (type == Relax)
+    return 4;
+  return parent == none ? 1 : 3;
+}
 template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
   Result r;
   r.status = validate(g, c);
@@ -100,6 +110,13 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
       return 0;
     }
   };
+  if constexpr (Record) {
+    if (c.algorithm >= AStar && c.algorithm <= Weighted) {
+      r.estimates.reserve(n);
+      for (Index i = 0; i < n; ++i)
+        r.estimates.push_back(g.cells[i] ? float(heuristic(i)) : 0);
+    }
+  }
   std::vector<double> dist(n, INFINITY);
   std::vector<Index> parent(n, none);
   std::vector<uint8_t> closed(n);
@@ -118,8 +135,8 @@ template <bool Record> Result solve(const Grid &g, const SearchConfig &c) {
       if (parent[v] != none)
         dir = 5 + (int(parent[v]) % w - int(v) % w) +
               3 * (int(parent[v]) / w - int(v) / w);
-      r.events.push_back(
-          {v, type, uint8_t(dir << 1), 0, float(dist[v]), float(heuristic(v))});
+      r.events.push_back({v, type, uint8_t(dir << 1), lineFor(type, parent[v]),
+                          float(dist[v]), float(heuristic(v))});
     }
   };
   Index open = 0;
@@ -256,7 +273,8 @@ Result bidirectional(const Grid &g, const SearchConfig &c) {
       int flags = side | (dir << 1);
       if (type == PathNode && u == meet)
         flags |= 128;
-      r.events.push_back({u, type, uint8_t(flags), 0, float(cost), 0});
+      r.events.push_back(
+          {u, type, uint8_t(flags), lineFor(type, parent), float(cost), 0});
     }
   };
   auto push = [&](int d, Index v, Index parent, double key, double cost) {

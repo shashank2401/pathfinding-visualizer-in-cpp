@@ -78,6 +78,7 @@ struct Result {
   bool truncated = false;
   std::vector<Index> path;
   std::vector<SearchEvent> events;
+  std::vector<float> estimates;
 };
 Status validate(const Grid &, const SearchConfig &);
 Result search(const Grid &, const SearchConfig &);

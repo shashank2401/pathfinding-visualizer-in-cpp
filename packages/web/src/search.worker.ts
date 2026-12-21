@@ -26,7 +26,7 @@ self.onmessage = async ({
       self.postMessage({ id, cells }, { transfer: [cells.buffer] });
       return;
     }
-    const trace = engine.run(data);
+    const trace = engine.run(data, true);
     const result = { ...trace, ...engine.benchmark() };
     self.postMessage(
       {
@@ -36,7 +36,13 @@ self.onmessage = async ({
         copy: engine.copyMs,
         sent: performance.timeOrigin + performance.now(),
       },
-      { transfer: [result.events, result.path.buffer] },
+      {
+        transfer: [
+          result.events,
+          result.path.buffer,
+          ...(result.estimates ? [result.estimates.buffer] : []),
+        ],
+      },
     );
   } catch (e) {
     self.postMessage({ id, error: String(e) });

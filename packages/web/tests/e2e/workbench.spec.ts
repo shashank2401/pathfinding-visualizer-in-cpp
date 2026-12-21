@@ -511,3 +511,34 @@ test("Cancel a suite, rerun in isolation and export all measurements", async ({
   await button(p, "Close").click();
   await expect(button(p, "Run search")).toBeEnabled();
 });
+test("Pseudocode and heuristic overlays follow the Wasm trace", async ({
+  page: p,
+}, info) => {
+  await p.getByText("Pseudocode & overlays").click();
+  await p.getByLabel("Heuristic heatmap").check();
+  await p.getByLabel("Cell costs and parent arrows").check();
+  await p.getByLabel("Playback speed").press("Home");
+  await button(p, "Run search").click();
+  await button(p, "Pause").click();
+  await button(p, "Jump to start").click();
+  await button(p, "Step forward").click();
+  const step = p.locator("li[aria-current=step]");
+  await expect(step).toHaveText("Insert start with cost 0");
+  await button(p, "Step forward").click();
+  await expect(step).toHaveText("Expand minimum g + h");
+  await button(p, "Jump to end").click();
+  await expect(step).toHaveText("Trace and display route");
+  await shot(p, info, "heatmap");
+  const alpha = await p
+    .locator("[data-layer=path]")
+    .evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      return d.some((v, i) => i % 4 === 3 && v > 65 && v < 80);
+    });
+  expect(alpha).toBeTruthy();
+  await button(p, "Zoom in").click();
+  await button(p, "Zoom in").click();
+  await button(p, "Zoom in").click();
+  await step.scrollIntoViewIfNeeded();
+  await shot(p, info, "costs");
+});

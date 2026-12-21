@@ -116,6 +116,8 @@ export const useLab = create(() => ({
   extra: [] as Config[],
   extraReasons: [-1, -1],
   diff: false,
+  heat: false,
+  labels: false,
   percent: false,
   lesson: "",
   gen: [0, "482910", 25, 0, false, true] as Generator,

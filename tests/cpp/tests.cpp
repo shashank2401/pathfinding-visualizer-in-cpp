@@ -57,8 +57,8 @@ TEST_CASE("differential verification on 300 small and 700 medium grids") {
         REQUIRE(r.status == Ok);
         REQUIRE(r.path.empty() == std::isinf(best));
         REQUIRE(std::all_of(r.events.begin(), r.events.end(), [&](auto e) {
-          return e.cell < g.cells.size() && e.type <= PathNode &&
-                 std::isfinite(e.g) && std::isfinite(e.h);
+          return e.cell < g.cells.size() && e.type <= PathNode && e.line >= 1 &&
+                 e.line <= 5 && std::isfinite(e.g) && std::isfinite(e.h);
         }));
         if (a == BFS || a == BiBFS)
           REQUIRE(int(r.path.size()) - 1 == hops);
@@ -73,9 +73,9 @@ TEST_CASE("differential verification on 300 small and 700 medium grids") {
         auto copy = c;
         copy.recordEvents = false;
         auto b = search(g, copy);
-        REQUIRE((b.events.empty() && b.path == r.path && b.cost == r.cost &&
-                 b.expanded == r.expanded && b.discovered == r.discovered &&
-                 b.peak == r.peak));
+        REQUIRE((b.events.empty() && b.estimates.empty() && b.path == r.path &&
+                 b.cost == r.cost && b.expanded == r.expanded &&
+                 b.discovered == r.discovered && b.peak == r.peak));
         if (i < 50) {
           auto again = search(g, c);
           REQUIRE(again.events.size() == r.events.size());
@@ -232,5 +232,21 @@ TEST_CASE("Prim, Kruskal and caves produce connected, deterministic terrain") {
       }
       REQUIRE(std::count(left.begin(), left.end(), 1) == 0);
     }
+  }
+}
+
+TEST_CASE("teaching line IDs and heatmap agree with the search trace") {
+  Grid g{10, 10, 0, 99, std::vector<uint8_t>(100, 2)};
+  for (int h = 0; h <= Zero; ++h) {
+    SearchConfig c;
+    c.algorithm = AStar;
+    c.heuristic = h;
+    auto r = search(g, c);
+    REQUIRE(r.estimates.size() == g.cells.size());
+    REQUIRE(r.estimates[g.goal] == 0);
+    REQUIRE(r.events.front().line == 1);
+    REQUIRE(r.events.back().line == 5);
+    for (auto e : r.events)
+      REQUIRE(e.h == r.estimates[e.cell]);
   }
 }

@@ -8,6 +8,7 @@ export class KeyframeCache {
   cursor = 0;
   stride: number;
   goalStep = 0;
+  maxH = 0;
   meeting = -1;
   meetingStep = 0;
   pathStep = 0;
@@ -17,6 +18,9 @@ export class KeyframeCache {
     n: number,
     goal: number,
   ) {
+    run.estimates?.forEach((h) => {
+      this.maxH = Math.max(this.maxH, h);
+    });
     this.state = new Uint8Array(n);
     this.expandedAt = new Uint32Array(n);
     this.view = new DataView(run.events);
@@ -41,6 +45,11 @@ export class KeyframeCache {
       else this.times.set(id, [i]);
     }
     this.state.fill(0);
+  }
+  line() {
+    return this.cursor
+      ? this.view.getUint16((this.cursor - 1) * 16 + 6, true)
+      : 0;
   }
   type(i: number) {
     return this.view.getUint8(i * 16 + 4);

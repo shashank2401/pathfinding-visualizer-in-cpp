@@ -546,6 +546,72 @@ export function Settings() {
       </section>
       <Movement />
       <Generate />
+      <Teaching />
     </>
+  );
+}
+function Teaching() {
+  const c = useLab((s) => s.config),
+    heat = useLab((s) => s.heat),
+    labels = useLab((s) => s.labels);
+  const t = usePlayback().traces[0];
+  const step = t?.line() ?? 0;
+  const bi = c[0] >= 6;
+  const lines = [
+    bi ? "Seed both frontiers" : "Insert start with cost 0",
+    [
+      "Expand next in queue",
+      "Expand top of stack",
+      "Expand minimum g",
+      "Expand minimum g + h",
+      "Expand minimum h",
+      "Expand minimum g + w·h",
+      "Expand smaller side by layer",
+      "Expand lower queue minimum",
+    ][c[0]],
+    "Set parent and add neighbor",
+    "Update cheaper arrival",
+    bi ? "Join paths at meeting point" : "Trace and display route",
+  ];
+  return (
+    <section className="teaching">
+      <details>
+        <summary>Pseudocode & overlays</summary>
+        <ol>
+          {lines.map((line, i) =>
+            i === 3 && [0, 1, 4, 6].includes(c[0]) ? null : (
+              <li key={i} aria-current={step === i + 1 ? "step" : undefined}>
+                {line}
+              </li>
+            ),
+          )}
+        </ol>
+        <label>
+          <input
+            type="checkbox"
+            checked={labels}
+            onChange={() => update({ labels: !labels })}
+          />
+          Cell costs and parent arrows
+        </label>
+        <p>Zoom to at least 36 pixels per cell for g, h and f.</p>
+        {c[0] >= 3 && c[0] <= 5 && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={heat}
+                onChange={() => update({ heat: !heat })}
+              />
+              Heuristic heatmap
+            </label>
+            <p>
+              During playback, blue indicates a low estimate and orange a high
+              estimate. Zero has no gradient.
+            </p>
+          </>
+        )}
+      </details>
+    </section>
   );
 }

@@ -133,6 +133,8 @@ function paintLayers(
   const diffColors = dark
     ? [0, 0x60a5fa, 0xfb923c, 0x475569]
     : [0, 0x2563eb, 0xea580c, 0x94a3b8];
+  let heatSource: Float32Array | undefined;
+  let heatTiles: HTMLCanvasElement | undefined;
   function draw(t: KeyframeCache | undefined, from: number) {
     const [a, b] = player.traces;
     const showDiff = diff && a && b;
@@ -218,6 +220,66 @@ function paintLayers(
       path.lineWidth = 2.5;
       path.strokeStyle = dark ? "#c4b5fd" : "#6d28d9";
       path.stroke();
+    }
+    const state = read();
+    if (t && !state.compare && (state.heat || state.labels)) {
+      const config = state.config;
+      const heat = t.run.estimates;
+      if (state.heat && heat && t.maxH) {
+        if (!heatTiles || heatSource !== heat) {
+          heatSource = heat;
+          heatTiles = document.createElement("canvas");
+          heatTiles.width = g.width;
+          heatTiles.height = g.height;
+          const ctx = heatTiles.getContext("2d")!;
+          heat.forEach((h, i) => {
+            if (!g.cells[i]) return;
+            ctx.fillStyle =
+              "hsl(" + Math.round(210 - (185 * h) / t.maxH) + " 90% 52%)";
+            ctx.fillRect(i % g.width, Math.floor(i / g.width), 1, 1);
+          });
+        }
+        path.globalAlpha = 0.28;
+        path.imageSmoothingEnabled = false;
+        path.drawImage(heatTiles, x, y, s * g.width, s * g.height);
+        path.globalAlpha = 1;
+      }
+      if (state.labels && s >= 36) {
+        path.font = "600 " + Math.min(12, s / 4.5) + "px JetBrains,monospace";
+        path.textAlign = "left";
+        path.textBaseline = "middle";
+        const number = (n: number) => +n.toFixed(2);
+        for (const [i] of t.times) {
+          const xx = X(i),
+            yy = Y(i);
+          if (
+            i === g.start ||
+            i === g.goal ||
+            xx + s < 0 ||
+            yy + s < 0 ||
+            xx > w ||
+            yy > h
+          )
+            continue;
+          const v = t.inspect(i);
+          if (!v) continue;
+          const f =
+            config[0] === 4
+              ? v.h
+              : v.g + v.h * (config[0] === 5 ? config[7] : 1);
+          path.fillStyle = dark ? "#101828de" : "#ffffffde";
+          path.fillRect(xx + 2, yy + 2, s - 3, s - 3);
+          path.fillStyle = dark ? "#f1f5f9" : "#162236";
+          path.fillText(
+            "g " + number(v.g) + " " + v.parent,
+            xx + 4,
+            yy + s * 0.2,
+            s - 8,
+          );
+          path.fillText("h " + number(v.h), xx + 4, yy + s * 0.5, s - 8);
+          path.fillText("f " + number(f), xx + 4, yy + s * 0.8, s - 8);
+        }
+      }
     }
     marker(g.start, "S", "#15803d");
     marker(g.goal, "G", "#dc2626");

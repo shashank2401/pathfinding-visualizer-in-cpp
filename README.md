@@ -18,6 +18,8 @@ The generator menu also includes randomized Prim and Kruskal mazes and cellular 
 
 Bidirectional BFS expands whole layers and minimizes hops. Bidirectional Dijkstra prices reversed edges using the original destination and certifies the cheapest connection from both queue minima. Blue shows forward search and purple shows reverse search. A ring marks the chosen meeting point during path reconstruction. Reverse g values give cost toward the goal along the recorded chain. Discovery counts unique cells, expansions count work in both directions, and peak frontier counts pending entries across both searches.
 
+In Explore, expand **Pseudocode & overlays**. Step through a recorded search to follow the active operation. Turn on cost labels and zoom to 36 pixels per cell to see g, h, f and parent directions. For informed searches the heatmap shows the engine’s estimate from each walkable cell to the goal.
+
 ## Controls
 
 | Action | Keyboard or pointer |
