@@ -239,7 +239,9 @@ export function Zoom() {
 }
 export function Legend() {
   const dual = useLab(
-    (s) => s.config[0] >= 6 || (s.compare && s.other[0] >= 6),
+    (s) =>
+      s.config[0] >= 6 ||
+      (s.compare && (s.other[0] >= 6 || s.extra.some((c) => c[0] >= 6))),
   );
   return (
     <div className={dual ? "legend dual" : "legend"}>

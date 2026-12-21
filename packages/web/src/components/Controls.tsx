@@ -18,6 +18,8 @@ import {
   resize,
   fit,
   clamp,
+  paneConfig,
+  changePane,
 } from "../engine/editor";
 import { player } from "../engine/playback";
 import { run } from "../engine/workerPool";
@@ -198,8 +200,8 @@ export function Algorithm({
     </>
   );
 }
-export function Movement({ paneA = false }: { paneA?: boolean } = {}) {
-  const c = useLab((s) => (paneA ? s.other : s.config)),
+export function Movement({ pane = 0 }: { pane?: number } = {}) {
+  const c = useLab((s) => paneConfig(s, pane)),
     grid = useLab((s) => s.grid);
   const [custom, setCustom] = useState(false);
   const dims = [
@@ -214,7 +216,7 @@ export function Movement({ paneA = false }: { paneA?: boolean } = {}) {
   function set(i: number, v: number) {
     const config: Config = [...c];
     config[i] = v;
-    update(paneA ? { other: config } : { config });
+    changePane(pane, config);
   }
   function change(w: number, h: number) {
     commit(resize(read().grid, w, h));
@@ -291,7 +293,7 @@ export function Movement({ paneA = false }: { paneA?: boolean } = {}) {
             const config: Config = [...c];
             config[5] = costs[i]![0]!;
             config[6] = costs[i]![1]!;
-            update(paneA ? { other: config } : { config });
+            changePane(pane, config);
           }
         }}
       />
@@ -443,7 +445,7 @@ export function Inspector({ pane = 0 }: { pane?: number }) {
   const g = useLab((s) => s.grid),
     pin = useLab((s) => s.pin),
     hover = useLab((s) => s.hover),
-    config = useLab((s) => (s.compare && pane === 0 ? s.other : s.config));
+    config = useLab((s) => paneConfig(s, pane));
   const t = usePlayback().traces[pane];
   const i = pin >= 0 ? pin : hover;
   const v = t?.inspect(i);

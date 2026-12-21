@@ -405,3 +405,73 @@ test("Generate and solve seeded trees and caves", async ({ page: p }, info) => {
   }
   expect(maps.size).toBe(3);
 });
+
+test("Four independent panes share edits and settings across links", async ({
+  page: p,
+}, info) => {
+  await button(p, "Compare").click();
+  await p.getByLabel("Pane count").selectOption("4");
+  await expect(p.locator(".board")).toHaveCount(4);
+  await p.getByLabel("Algorithm C", { exact: true }).selectOption("6");
+  await button(p, "Settings D").click();
+  await button(p, "4-way").click();
+  await button(p, "Close").click();
+  await drag(p, 20, 4, 20, 20);
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  await expect(p.locator("tbody tr")).toHaveCount(4);
+  const costs = await p.locator("tbody td:nth-child(3)").allTextContents();
+  expect(costs[0]).toBe(costs[1]);
+  expect(+costs[0]!).toBeGreaterThan(28.657);
+  expect(costs[3]).not.toBe(costs[0]);
+  await shot(p, info, "four");
+  await button(p, "Share").click();
+  const url = await p
+    .getByRole("textbox", { name: "Scenario link" })
+    .inputValue();
+  await p.goto("about:blank");
+  await p.goto(url);
+  await expect(p.getByLabel("Algorithm C", { exact: true })).toHaveValue("6");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  await shot(p, info, "four-mobile");
+  await button(p, "Metrics").click();
+  await expect(
+    p.getByRole("dialog").getByRole("row").nth(2).getByRole("cell"),
+  ).toHaveText(costs);
+});
+test("Diff shows expanded sets at the current step", async ({
+  page: p,
+}, info) => {
+  await button(p, "Compare").click();
+  await p.getByLabel("Algorithm B", { exact: true }).selectOption("7");
+  await button(p, "Diff").click();
+  await button(p, "Run search").click();
+  await button(p, "Jump to end").click();
+  const colors = () =>
+    p.locator("[data-layer=state]").evaluateAll((list) =>
+      list.map((el) => {
+        const c = el as HTMLCanvasElement,
+          pixels = c
+            .getContext("2d")!
+            .getImageData(0, 0, c.width, c.height).data;
+        const rgb = new Set<number>();
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i + 3] === 255)
+            rgb.add(pixels[i]! * 65536 + pixels[i + 1]! * 256 + pixels[i + 2]!);
+        return [...rgb].sort();
+      }),
+    );
+  const sets = await colors();
+  expect(sets[0]).toEqual(sets[1]);
+  expect(sets[0]).toContain(0x2563eb);
+  expect(sets[0]).toContain(0x94a3b8);
+  expect(sets[0]).toContain(0xea580c);
+  await shot(p, info, "diff");
+  await button(p, "Jump to start").click();
+  expect(await colors()).toEqual([[], []]);
+  await button(p, "Jump to end").click();
+  await button(p, "Diff").click();
+  expect((await colors())[0]).not.toContain(0x2563eb);
+});

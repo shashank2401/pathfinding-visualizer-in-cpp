@@ -113,6 +113,9 @@ export const useLab = create(() => ({
   compare: false,
   other: [2, 0, 8, 0, 1, 1, Math.SQRT2, 1] as Config,
   otherReason: -1,
+  extra: [] as Config[],
+  extraReasons: [-1, -1],
+  diff: false,
   percent: false,
   lesson: "",
   gen: [0, "482910", 25, 0, false, true] as Generator,
@@ -148,5 +151,38 @@ export function travel(redo = false) {
     pin: -1,
     hover: -1,
     view: fit,
+  });
+}
+
+type State = ReturnType<typeof read>;
+export function paneConfig(s: State, i: number) {
+  return !s.compare || i === 1
+    ? s.config
+    : i === 0
+      ? s.other
+      : (s.extra[i - 2] ?? s.config);
+}
+export function configurations(s = read()) {
+  return s.compare ? [s.other, s.config, ...s.extra] : [s.config];
+}
+export function changePane(i: number, config: Config) {
+  const s = read();
+  if (!s.compare || i === 1) update({ config, lesson: "" });
+  else if (!i) update({ other: config, lesson: "" });
+  else update({ extra: s.extra.map((c, j) => (j === i - 2 ? config : c)) });
+}
+export function changeCount(four: boolean) {
+  const c = read().config;
+  const extras: Config[] = [4, 7].map((algorithm) => {
+    const next: Config = [...c];
+    next[0] = algorithm;
+    next[7] = 1;
+    return next;
+  });
+  update({
+    extra: four ? extras : [],
+    extraReasons: [-1, -1],
+    diff: false,
+    lesson: "",
   });
 }

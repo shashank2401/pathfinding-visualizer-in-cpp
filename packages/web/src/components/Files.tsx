@@ -12,7 +12,7 @@ import {
   FileJson,
 } from "lucide-react";
 import { Modal } from "./Workspace";
-import { summary } from "./Compare";
+import { summaries } from "./Compare";
 import { read, update } from "../engine/editor";
 import { player } from "../engine/playback";
 import { library, type Item } from "../engine/library";
@@ -43,30 +43,37 @@ function png() {
   const width = grids[0]!.clientWidth,
     height = grids[0]!.clientHeight;
   const scale = Math.min(4, Math.max(2, devicePixelRatio));
-  canvas.width = width * scale * grids.length;
-  canvas.height = (height + 44) * scale;
+  const columns = Math.min(2, grids.length);
+  canvas.width = width * scale * columns;
+  canvas.height = (height + 44) * scale * Math.ceil(grids.length / columns);
   const ctx = canvas.getContext("2d")!;
   ctx.scale(scale, scale);
   const { dark } = read();
   ctx.fillStyle = dark ? "#0b0f14" : "#f8fafc";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   grids.forEach((g, i) => {
+    ctx.save();
+    ctx.translate(
+      (i % columns) * width,
+      Math.floor(i / columns) * (height + 44),
+    );
     for (const layer of exportLayers(g, i, scale))
-      ctx.drawImage(layer as HTMLCanvasElement, i * width, 0, width, height);
+      ctx.drawImage(layer as HTMLCanvasElement, 0, 0, width, height);
     ctx.font = "600 13px Inter";
     ctx.fillStyle = dark ? "white" : "#1e293b";
     const r = player.traces[i]?.run;
     ctx.fillText(
-      (grids.length > 1 ? (i ? "B" : "A") + "   " : "") +
+      (grids.length > 1 ? "ABCD"[i] + "   " : "") +
         "Pathfinding Lab   •   S Start   G Goal" +
         (r && player.cursor === player.total
           ? "   •   " +
             (r.path.length ? "Cost " + r.cost.toFixed(3) : "Unreachable")
           : ""),
-      i * width + 8,
+      8,
       height + 28,
       width - 16,
     );
+    ctx.restore();
   });
   canvas.toBlob((blob) => {
     if (blob) download(blob, "pathfinding.png");
@@ -75,16 +82,10 @@ function png() {
 }
 function exportMetrics() {
   const s = capture();
-  const configs = s.compare ? [s.other, s.config] : [s.config];
-  const same = [2, 3, 5, 6].every((i) => s.config[i] === s.other[i]);
-  const ref =
-    same || !s.compare
-      ? player.traces.find((t) => t.run.reason === 0)?.run.cost
-      : undefined;
   json(
     {
       scenario: s,
-      runs: player.traces.map((t, i) => summary(t.run, configs[i]!, ref)),
+      runs: summaries(),
     },
     "metrics",
   );

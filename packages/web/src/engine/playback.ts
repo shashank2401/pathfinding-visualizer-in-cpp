@@ -2,6 +2,7 @@ import type { Result } from "../wasm/client";
 export type Run = Result & { median: number; iqr: number };
 export class KeyframeCache {
   state: Uint8Array;
+  expandedAt: Uint32Array;
   view: DataView;
   frames: Uint8Array[] = [];
   cursor = 0;
@@ -17,6 +18,7 @@ export class KeyframeCache {
     goal: number,
   ) {
     this.state = new Uint8Array(n);
+    this.expandedAt = new Uint32Array(n);
     this.view = new DataView(run.events);
     this.stride = Math.max(
       n > 16384 ? 8192 : 2048,
@@ -25,6 +27,8 @@ export class KeyframeCache {
     for (let i = 0; i < run.count; i++) {
       if (i % this.stride === 0) this.frames.push(this.state.slice());
       const id = this.apply(i);
+      if (this.type(i) === 2 && !this.expandedAt[id])
+        this.expandedAt[id] = i + 1;
       const flags = this.view.getUint8(i * 16 + 5);
       if (flags & 128) {
         this.meeting = id;
@@ -111,19 +115,16 @@ class PlaybackController {
   }
   seek(value: number, reset = false, animate = false) {
     this.cursor = Math.max(0, Math.min(this.total, Math.round(value)));
-    this.painters.forEach((draw, i) => {
-      const trace = this.traces[i];
-      if (!trace) {
-        draw(undefined, -1);
-        return;
-      }
+    // Resolve all cursors first so Diff uses a single synchronized snapshot.
+    const starts = this.traces.map((trace) => {
       const from = trace.cursor;
       const t = this.percent
         ? Math.round((this.cursor * trace.run.count) / this.total)
         : Math.min(this.cursor, trace.run.count);
       const redraw = trace.seek(t);
-      draw(trace, reset || redraw ? -1 : from);
+      return reset || redraw ? -1 : from;
     });
+    this.painters.forEach((draw, i) => draw(this.traces[i], starts[i] ?? -1));
     if (this.cursor === this.total) this.playing = false;
     if (!animate || !this.playing || performance.now() - this.lastHud > 70) {
       this.lastHud = performance.now();

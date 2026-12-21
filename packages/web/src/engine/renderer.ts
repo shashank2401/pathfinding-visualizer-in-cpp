@@ -60,7 +60,7 @@ function paintLayers(
     search = layers[1]!,
     path = layers[2]!,
     overlay = layers[3]!;
-  const { grid: g, dark } = read();
+  const { grid: g, dark, diff } = read();
   const { s, x, y, w, h } = layout(el);
 
   for (const c of layers) {
@@ -130,13 +130,26 @@ function paintLayers(
   bitmap.height = g.height;
   const temp = bitmap.getContext("2d")!;
   const rgba = colors.map((color) => parseInt(color.slice(1), 16));
+  const diffColors = dark
+    ? [0, 0x60a5fa, 0xfb923c, 0x475569]
+    : [0, 0x2563eb, 0xea580c, 0x94a3b8];
   function draw(t: KeyframeCache | undefined, from: number) {
-    if (from < 0) search.clearRect(0, 0, w, h);
-    if (t && from < 0 && s <= 4) {
+    const [a, b] = player.traces;
+    const showDiff = diff && a && b;
+    if (from < 0 || showDiff) search.clearRect(0, 0, w, h);
+    if (t && (showDiff || (from < 0 && s <= 4))) {
       const image = temp.createImageData(g.width, g.height);
       t.state.forEach((v, i) => {
-        if (!v) return;
-        const c = rgba[v]!,
+        let color = rgba[v]!;
+        if (showDiff) {
+          const x = a.expandedAt[i]!,
+            y = b.expandedAt[i]!;
+          const mask =
+            (x && x <= a.cursor ? 1 : 0) + (y && y <= b.cursor ? 2 : 0);
+          if (!mask) return;
+          color = diffColors[mask]!;
+        } else if (!v) return;
+        const c = color,
           p = 4 * i;
         image.data[p] = c >> 16;
         image.data[p + 1] = (c >> 8) & 255;

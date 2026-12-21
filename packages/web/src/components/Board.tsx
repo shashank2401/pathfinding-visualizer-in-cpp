@@ -19,6 +19,7 @@ export function Board({ pane = 0 }: { pane?: number }) {
   const points = useRef(new Map<number, [number, number]>()).current;
   const grid = useLab((s) => s.grid),
     view = useLab((s) => s.view),
+    diff = useLab((s) => s.diff),
     dark = useLab((s) => s.dark);
   const tool = useLab((s) => s.tool);
   useLayoutEffect(() => {
@@ -33,7 +34,7 @@ export function Board({ pane = 0 }: { pane?: number }) {
       dispose();
       observer.disconnect();
     };
-  }, [grid, view, dark, pane]);
+  }, [grid, view, dark, pane, diff]);
   useEffect(() => {
     const element = el.current!;
     function wheel(e: WheelEvent) {

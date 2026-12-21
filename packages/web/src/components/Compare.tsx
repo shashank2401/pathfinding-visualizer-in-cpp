@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Settings2, ChartNoAxesColumn, Shuffle } from "lucide-react";
-import { useLab, update } from "../engine/editor";
+import {
+  useLab,
+  update,
+  paneConfig,
+  changePane,
+  changeCount,
+  configurations,
+} from "../engine/editor";
 import { player, type Run } from "../engine/playback";
 import { Board } from "./Board";
 import { Modal, Tools, Zoom, Legend, Notice } from "./Workspace";
@@ -35,12 +42,18 @@ export function summary(r: Run, c: Config, reference?: number) {
     efficiency: found ? (r.path.length - 1) / r.expanded : null,
   };
 }
-function Pane({ a }: { a: boolean }) {
-  const c = useLab((s) => (a ? s.other : s.config)),
-    reason = useLab((s) => (a ? s.otherReason : s.reason));
+function Pane({ pane }: { pane: number }) {
+  const c = useLab((s) => paneConfig(s, pane)),
+    reason = useLab((s) =>
+      pane === 0
+        ? s.otherReason
+        : pane === 1
+          ? s.reason
+          : (s.extraReasons[pane - 2] ?? -1),
+    );
   const pin = useLab((s) => s.pin);
-  const name = a ? "A" : "B";
-  const t = usePlayback().traces[a ? 0 : 1];
+  const name = "ABCD"[pane]!;
+  const t = usePlayback().traces[pane];
   return (
     <div className="pane">
       <div className="pane-title">
@@ -52,7 +65,7 @@ function Pane({ a }: { a: boolean }) {
             const next: Config = [...c];
             next[0] = +e.target.value;
             next[7] = next[0] === 5 ? 2 : 1;
-            update(a ? { other: next } : { config: next });
+            changePane(pane, next);
           }}
         >
           {algorithms.map((v, i) => (
@@ -69,16 +82,16 @@ function Pane({ a }: { a: boolean }) {
             <Algorithm
               config={c}
               reason={reason}
-              onChange={(config) => update(a ? { other: config } : { config })}
+              onChange={(config) => changePane(pane, config)}
             />
           </section>
-          <Movement paneA={a} />
+          <Movement pane={pane} />
         </Modal>
       </div>
-      {pin >= 0 && <Inspector pane={a ? 0 : 1} />}
+      {pin >= 0 && <Inspector pane={pane} />}
       <div className="stage">
-        <Board pane={a ? 0 : 1} />
-        <Notice pane={a ? 0 : 1} />
+        <Board pane={pane} />
+        <Notice pane={pane} />
       </div>
       <div
         className={"pane-info " + (reason > 0 ? "warn" : "")}
@@ -155,18 +168,24 @@ function explain(a: Run, b: Run, ca: Config, cb: Config) {
           : " Neither configuration guarantees optimality.")
   );
 }
+export function summaries() {
+  const configs = configurations();
+  return player.traces.map((t, i) => {
+    const config = configs[i]!;
+    const ref = player.traces.find(
+      (candidate, j) =>
+        candidate.run.reason === 0 &&
+        candidate.run.path.length &&
+        [2, 3, 5, 6].every((k) => config[k] === configs[j]![k]),
+    )?.run.cost;
+    return summary(t.run, config, ref);
+  });
+}
 function Table({ compact = false }: { compact?: boolean }) {
   const ca = useLab((s) => s.other),
     cb = useLab((s) => s.config);
   const [a, b] = player.traces.map((t) => t.run);
   if (!a || !b || player.cursor !== player.total) return null;
-  const ref = [2, 3, 5, 6].every((i) => ca[i] === cb[i])
-    ? a.reason === 0
-      ? a.cost
-      : b.reason === 0
-        ? b.cost
-        : undefined
-    : undefined;
   const headers = [
     "Pane",
     "Found",
@@ -181,8 +200,8 @@ function Table({ compact = false }: { compact?: boolean }) {
     "Cost / C*",
     "Steps / expanded",
   ];
-  const rows = [summary(a, ca, ref), summary(b, cb, ref)].map((v, i) => [
-    (i ? "B" : "A") + " · " + v.algorithm,
+  const rows = summaries().map((v, i) => [
+    "ABCD"[i] + " · " + v.algorithm,
     v.found ? "Yes" : "No",
     ...[
       v.cost,
@@ -226,7 +245,8 @@ function Table({ compact = false }: { compact?: boolean }) {
         </table>
       </div>
       <p>
-        <b>Why results differ</b>　{explain(a, b, ca, cb)}
+        <b>{rows.length === 4 ? "A vs. B" : "Why results differ"}</b>{" "}
+        {explain(a, b, ca, cb)}
       </p>
     </div>
   );
@@ -234,13 +254,15 @@ function Table({ compact = false }: { compact?: boolean }) {
 export function Compare() {
   const percent = useLab((s) => s.percent),
     lesson = useLab((s) => s.lesson);
+  const four = useLab((s) => s.extra.length > 0),
+    diff = useLab((s) => s.diff);
   const [show, setShow] = useState(true);
   const p = usePlayback();
   const done = p.total > 0 && p.cursor === p.total;
   return (
     <>
       <Tools />
-      <main className="compare">
+      <main className={four ? "compare four" : "compare"}>
         <div className="topline">
           <label>
             Sync
@@ -253,7 +275,27 @@ export function Compare() {
               <option value="1">By %</option>
             </select>
           </label>
-          <Legend />
+          <div className="row modes">
+            <select
+              aria-label="Pane count"
+              value={four ? 4 : 2}
+              onChange={(e) => changeCount(e.target.value === "4")}
+            >
+              <option value={2}>2 panes</option>
+              <option value={4}>4 panes</option>
+            </select>
+            {!four && (
+              <button
+                className="outline"
+                aria-pressed={diff}
+                onClick={() => update({ diff: !diff })}
+                title="Compare expanded cells up to this step"
+              >
+                Diff
+              </button>
+            )}
+          </div>
+          {!diff && <Legend />}
           <Modal
             label="Generate map"
             button={
@@ -266,10 +308,19 @@ export function Compare() {
             <Generate />
           </Modal>
         </div>
+        {diff && (
+          <div className="diff-key">
+            <b>Expanded</b>
+            <span>Only A</span>
+            <span>Only B</span>
+            <span>Both</span>
+          </div>
+        )}
         {lesson && <div className="lesson">{lesson}</div>}
         <div className="panes">
-          <Pane a />
-          <Pane a={false} />
+          {Array.from({ length: four ? 4 : 2 }, (_, i) => (
+            <Pane key={i} pane={i} />
+          ))}
         </div>
         <div className="under">
           <Zoom />

@@ -1,14 +1,14 @@
 # Pathfinding Lab 2.0
 
-Explore pathfinding on editable grids, compare two algorithms on the same terrain, and try eight guided experiments. The web app runs entirely in the browser. Web Workers run the C++20 engine compiled to WebAssembly. No accounts, server, tracking, or external fonts are required.
+Explore pathfinding on editable grids, compare two or four algorithms on the same terrain, and try eight guided experiments. The web app runs entirely in the browser. Web Workers run the C++20 engine compiled to WebAssembly. No accounts, server, tracking, or external fonts are required.
 
 ## Try a search
 
 Draw walls, drag the green S and red G, and choose **Run search**. Use **Weight** for terrain costs, or right-click to erase. Select Wall or Erase twice to change brush size. Generate a map from a numeric seed, experiment with custom step costs, and scrub the timeline. **Inspect** pins the current cell's values.
 
-**Compare** shares edits, zoom and pan. Set each pane's algorithm, heuristic and movement rules with its settings button. Synchronize by event count or percentage. Cost ratios require an optimal reference and matching movement rules. A step charges the destination's weight times the movement cost. BFS minimizes hops. Only the C++ engine classifies optimality. Compute time excludes tracing and rendering and uses the median of seven timed batches after warm-up. Small times are sensitive to browser clock precision and CPU contention.
+**Compare** shares edits, zoom and pan. Choose two or four panes. In two-pane mode **Diff** highlights cells expanded only by A, only by B or by both up to the current step. Set each pane's algorithm, heuristic and movement rules with its settings button. Synchronize by event count or percentage. Cost ratios require an optimal reference and matching movement rules. A step charges the destination's weight times the movement cost. BFS minimizes hops. Only the C++ engine classifies optimality. Compute time excludes tracing and rendering and uses the median of seven timed batches after warm-up. Small times are sensitive to browser clock precision and CPU contention.
 
-**Learn** opens interactive counterexamples and a guide. **Scenarios** stores up to 50 named maps locally and imports or exports v1 JSON up to 2 MiB. Sites can lose this data if browser storage is cleared. Export PNG at the displayed position or export metrics after playback finishes. **Share** puts the map and both configurations in a compressed URL fragment. Use JSON for links longer than 4,000 characters.
+**Learn** opens interactive counterexamples and a guide. **Scenarios** stores up to 50 named maps locally and imports or exports v1 JSON up to 2 MiB. Sites can lose this data if browser storage is cleared. Export PNG at the displayed position or export metrics after playback finishes. **Share** puts the map and pane configurations in a compressed URL fragment. Use JSON for links longer than 4,000 characters.
 
 ## Extensions on v2-development
 

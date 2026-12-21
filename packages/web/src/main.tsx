@@ -31,10 +31,11 @@ useLab.subscribe((s, prev) => {
     s.revision !== prev.revision ||
     s.config !== prev.config ||
     s.other !== prev.other ||
+    s.extra !== prev.extra ||
     s.compare !== prev.compare
   ) {
     reset();
-    update({ reason: -1, otherReason: -1 });
+    update({ reason: -1, otherReason: -1, extraReasons: [-1, -1] });
     check();
   }
 });
@@ -102,7 +103,7 @@ function App() {
         <nav>
           <button
             aria-current={!compare ? "page" : undefined}
-            onClick={() => update({ compare: false, lesson: "" })}
+            onClick={() => update({ compare: false, lesson: "", diff: false })}
           >
             <Compass />
             Explore

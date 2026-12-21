@@ -149,6 +149,8 @@ export function Learn() {
                 history.commit(s.grid);
                 update({
                   ...experiment(i),
+                  extra: [],
+                  diff: false,
                   view: fit,
                   pin: -1,
                   hover: -1,

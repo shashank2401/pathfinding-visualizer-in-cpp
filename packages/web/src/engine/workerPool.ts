@@ -1,4 +1,4 @@
-import { update, read, commit } from "./editor";
+import { update, read, commit, configurations } from "./editor";
 import { player, KeyframeCache, type Run } from "./playback";
 import type { Config } from "../wasm/client";
 
@@ -51,11 +51,16 @@ function spawn(pane: number) {
       return;
     }
     if (data.reason !== undefined) {
-      update(
-        pane
-          ? { reason: data.reason }
-          : { [read().compare ? "otherReason" : "reason"]: data.reason },
-      );
+      if (pane >= 2)
+        update({
+          extraReasons: read().extraReasons.map((r, i) =>
+            i === pane - 2 ? data.reason : r,
+          ),
+        });
+      else
+        update({
+          [read().compare && !pane ? "otherReason" : "reason"]: data.reason,
+        });
       return;
     }
     const g = read().grid;
@@ -88,12 +93,13 @@ function spawn(pane: number) {
       return;
     }
     results[pane] = r;
-    const count = read().compare ? 2 : 1;
+    const count = configurations().length;
     if (results.filter(Boolean).length !== count) return;
     retries = 0;
     update({
       busy: false,
-      reason: results[count - 1]!.reason,
+      reason: results[read().compare ? 1 : 0]!.reason,
+      extraReasons: results.slice(2).map((r) => r.reason),
       otherReason: results[0]!.reason,
     });
     player.load(
@@ -114,13 +120,14 @@ function dispatch(pane: number, action: string, config: Config) {
   );
 }
 function send(action: string) {
-  const { config, other, compare } = read();
+  const configs = configurations();
   id++;
   results = [];
-  if (compare && action !== "generate") {
-    dispatch(0, action, other);
-    dispatch(1, action, config);
-  } else dispatch(0, action, config);
+  if (action === "generate") dispatch(0, action, read().config);
+  else {
+    while (pool.length > configs.length) pool.pop()!.terminate();
+    configs.forEach((config, i) => dispatch(i, action, config));
+  }
 }
 export function check() {
   if (read().ready && !read().busy) send("check");
